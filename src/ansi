@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+#
+# ANSI code generator: the `ansi` command
+#
+# © Copyright 2015 Tyler Akins
+# Licensed under the MIT license with additional non-advertising and
+# acknowledgment clauses. See LICENSE.md.
+# See https://github.com/fidian/ansi
+#
+# This is the entry file of the command. The `ansi` file at the top of the
+# repository is built from it with `bpm run build` (`bpm bundle`), which
+# replaces the two `bpm::include` lines with the sourced library and
+# libansi, so the built file works on its own, without bpm.
+#
+# Running the built file runs the command. Sourcing it only defines the
+# functions and variables, as sourcing libansi does.
+
+bpm::include sourced
+bpm::include ansi
+
+sourced::isSourced || ansi "$@" || exit $?

@@ -1,0 +1,76 @@
+#!/usr/bin/env bash
+
+# ansi as a bpm package: `bpm::include ansi`, the installed command, and
+# `bpm bundle`.
+
+# bpm is found on PATH at runtime, so ShellCheck can not follow it.
+# shellcheck disable=SC1091
+. bpm
+bpm::include unittest
+unittest::run
+
+e=$'\033'
+
+# Each test gets a new project that installs this working copy as a folder
+# dependency, so the library and the command are loaded the way users load
+# them. sourced is copied from this repository's bpm-modules folder, so
+# nothing is downloaded.
+unittest::setup() {
+    projectDir=$(mktemp -d) || return 1
+    mkdir "$projectDir/home" "$projectDir/ansi" || return 1
+    cp ../bpm.ini ../libansi ../ansi "$projectDir/ansi/" || return 1
+    cp -R ../bpm-modules/sourced "$projectDir/" || return 1
+    printf '[dependencies]\nsourced=./sourced\nansi=./ansi\n' > "$projectDir/bpm.ini" || return 1
+    printf '%s\n' '#!/usr/bin/env bash' '. bpm' 'bpm::include ansi' 'ansi::red' 'ansi -n --bold x' > "$projectDir/script" || return 1
+    (cd "$projectDir" && HOME="$projectDir/home" bpm install > /dev/null 2>&1)
+    export ANSI_FORCE_SUPPORT=1
+}
+
+unittest::teardown() {
+    rm -rf "${projectDir:?}"
+}
+
+unittest::case::bpm-include-loads-the-library() {
+    local result
+
+    result=$(cd "$projectDir" && HOME="$projectDir/home" "$BASH" ./script) || return 1
+    [[ "$result" == "${e}[31m${e}[1mx${e}[22m" ]]
+}
+
+unittest::case::bpm-installs-the-command() {
+    local result
+
+    result=$(cd "$projectDir" && HOME="$projectDir/home" "$BASH" ./bpm-modules/.bin/ansi -n --red x) || return 1
+    [[ "$result" == "${e}[31mx${e}[39m" ]]
+}
+
+unittest::case::installed-command-can-be-sourced() {
+    local result
+
+    result=$(cd "$projectDir" && HOME="$projectDir/home" "$BASH" -c '. ./bpm-modules/.bin/ansi --red text; ansi::bold') || return 1
+    [[ "$result" == "${e}[1m" ]]
+}
+
+unittest::case::loading-runs-no-commands() {
+    local result
+
+    # Without PATH, any external command would fail and print an error.
+    result=$(PATH="" "$BASH" -c '. ../libansi --red text' 2>&1) || return 1
+    [[ -z "$result" ]]
+}
+
+unittest::case::loading-does-not-load-bpm() {
+    PATH="" "$BASH" -c '. ../libansi && declare -F ansi ansi::red > /dev/null && ! declare -F bpm::include sourced::isSourced > /dev/null'
+}
+
+unittest::case::bpm-bundle-accepts-the-library() {
+    local result
+
+    (cd "$projectDir" && HOME="$projectDir/home" bpm bundle -o bundled script > /dev/null 2>&1) || return 1
+    result=$(PATH="" "$BASH" "$projectDir/bundled") || return 1
+    [[ "$result" == "${e}[31m${e}[1mx${e}[22m" ]]
+}
+
+unittest::case::the-command-is-up-to-date() {
+    (cd .. && HOME="$projectDir/home" bpm bundle --check -o ansi src/ansi > /dev/null 2>&1)
+}

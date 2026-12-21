@@ -1,11 +1,20 @@
 ANSI Code Generator
 ===================
 
+Add colors, move the cursor and manipulate the screen with ANSI escape codes, from the command line or as a Bash library.
+
+    ansi --green "Tests pass"
+    ansi --bold --bg-red --white "Build failed"
+    ansi --report-window-chars | cut -d , -f 1    # How many lines the terminal has
+
+Or load the functions into your script:
+
+    . ansi
+    echo "This is $(ansi::red)red$(ansi::resetForeground) text"
+
 ![](images/headline.png)
 
-This bash script will generate the proper ANSI escape sequences to move the cursor around the screen, make text bold, add colors and do much more.  It is designed to help you colorize words and bits of text.
-
-If it helps, you can think of it as a curses / ncurses library for bash, or a tool that helps you using tricks from DOS's ANSI.SYS.  Or you might consider this to be your magic highlighter that has always been missing from bash.
+Think of it as a curses / ncurses library for Bash, the tricks from DOS's ANSI.SYS, or the highlighter that has always been missing from Bash. It only uses Bash's built-in features.
 
 
 Demonstrations
@@ -27,61 +36,80 @@ Demonstrations
 
 
 Installation
-------------
+============
 
-Download `ansi` and put it somewhere in your path.  Make sure that it is executable (`chmod a+x ansi` works well).  Bash will need to be present, but it is often installed by default.  No external commands are used; this only uses bash's built-in features.
+`ansi` is a single file that works on its own. Install it any of these ways.
 
-    # Download
-    curl -OL git.io/ansi
+**Download.** Put the file somewhere in your `PATH` and make it executable.
 
-    # Make executable
+    curl -fsSL -o ansi https://raw.githubusercontent.com/fidian/ansi/master/ansi
     chmod 755 ansi
-
-    # Copy to somewhere in your path
     sudo mv ansi /usr/local/bin/
 
-Not all features will work with all terminals.  Your terminal determines if particular codes work.
-You can override the terminal detection logic and force `ansi` to output color codes with the environment variable `ANSI_FORCE_SUPPORT` set to any non-empty value.
+The old short link, `curl -OL git.io/ansi`, still points at the same file.
 
+**[bpm].** Install the command for your user with `bpm install ansi` (it goes in `~/.bpm/.bin/`). To use the library in a bpm project, add the dependency to your `bpm.ini` file and run `bpm install`:
 
-### [BPM] Installation
+    [dependencies]
+    ansi=^4.0.0
 
-This package is also published as a [BPM] library. This means it can be loaded into other scripts or installed easily. The `ansi` library does not need any dependencies from BPM in order to work.
+Then load it in your scripts:
 
-To use this as a standalone command, first install [BPM] and then run: `bpm install ansi`
-
-To use this as a library, list `ansi` as a dependency in your `bpm.ini` file and include these lines at the top of your shell script:
-
+    #!/usr/bin/env bash
     . bpm
     bpm::include ansi
 
-Once loaded into the environment, the list of library functions below are available for your use.
+    ansi --green "Loaded"
+
+The project's `bpm-modules/.bin/ansi` is the command.
+
+**[bpkg].** `bpkg install fidian/ansi` puts the command in `deps/bin/ansi` (and the library in `deps/ansi/libansi`). `bpkg install -g fidian/ansi` installs the command in `$PREFIX/bin` (`/usr/local/bin` for root, otherwise `~/.local/bin`).
 
 
-Upgrading Issues
-----------------
+Requirements
+------------
 
-The newer version of `ansi` has reversed an earlier decision about newlines at the end.  Previously, calling `ansi test` would write "test" to the screen without a newline and `ansi -n test` would add a newline. As of August 2018, this has switched and `ansi test` will write out "test" with a newline. The `-n` flag is also switched. Sorry for the inconvenience that the earlier decision has caused and future confusion due to this flag switching. The goal is to align more closely with `echo`.
+* Bash 3.2 or newer.
+* Your terminal decides which codes work. `ansi` checks for support with `tput colors` and falls back to asking the terminal. Set `ANSI_FORCE_SUPPORT` to any non-empty value to always write the codes, for example when another program interprets them later.
+* bpm 2.x when installed with bpm (`bpm=>=2.0.0 <3.0.0` in `bpm.ini`). bpm 1.x installs ansi 3.0.1. Download and bpkg installs do not need bpm.
 
 
-Usage
+Files
 -----
+
+* `ansi` - The command. It is built from `src/ansi` with `bpm run build` (`bpm bundle`) and has the [sourced] library and `libansi` built in, so it needs nothing else. Run it to run the command; source it to load the functions without running anything.
+* `libansi` - The library: the functions and `ANSI_*` variables only. Loading it runs nothing. `bpm::include ansi` loads this file.
+* `src/ansi` - The command's entry file: `sourced::isSourced || ansi "$@" || exit $?`.
+
+
+Upgrading
+=========
+
+From 3.x to 4.0.0:
+
+* Running `ansi`, sourcing the `ansi` file (`. /path/to/ansi`) and `bpm::include ansi` all work as before.
+* bpm users need bpm 2 for ansi 4.x. With bpm 1.x, `bpm install ansi` keeps installing 3.0.1 from the registry.
+* The functions moved to `libansi`; the `ansi` file is now built from `src/ansi` and `libansi`. If you copied the file into your project, copy the new `ansi` file, which still works on its own.
+* `bash < ansi` now runs the command (3.x did nothing).
+* `ansi::report` takes an optional fourth argument: the variable that receives the answer. Without it, the answer goes into `ANSI_REPORT` as before. It now returns 1 instead of exiting your shell when the terminal's answer is cut off, and the report options work on Bash 3.2.
+* Fixed options: `--insert-char=N`, `--rep=N` and `--reset-ideogram` did not work.
+
+Earlier, in August 2018, the newline handling was reversed to match `echo`: `ansi test` writes "test" and a newline, and `ansi -n test` writes no newline.
+
+
+Command-Line Usage
+==================
 
     ansi [OPTIONS] [TEXT TO DISPLAY]
 
-The OPTIONS are numerous and are detailed below.  You can specify as many as you like.  Option processing stops at the first unknown option and at `--`.  Options are applied in the order specified on the command line.  Colors are reset and attributes are restored to default unless `--no-restore` is used.
+Options come first. Option processing stops at the first unknown option and at `--`. Options are applied in the order given. Unless `--no-restore` is used, colors, attributes, the cursor position (after `--save-cursor`) and the cursor visibility (after `--hide-cursor`) are restored at the end. The text is written with a newline unless `-n` is used. `ansi --help` lists every option.
 
 
 Examples
 --------
 
-It often helps when one can see how to use a new tool, so here's how this library can be used.
-
-
-### Command-Line
-
     # Write "Tests pass" in green on its own line
-    ansi --green --newline "Tests pass"
+    ansi --green "Tests pass"
 
     # Change the terminal's title to the working directory and
     # do not write anything to the terminal.
@@ -96,17 +124,7 @@ It often helps when one can see how to use a new tool, so here's how this librar
     # Find out how many lines the terminal can display
     ansi --report-window-chars | cut -d , -f 1
 
-Need more?  Check out the [examples/](examples/) folder.
-
-
-Command-Line Options
---------------------
-
-When using the `ansi` command from a shell script or a prompt, there are a plethora of different options you can use. The syntax for using these options is as follows:
-
-    ansi [OPTIONS] [TEXT TO DISPLAY]
-
-All options must be placed first. See the Examples section for more information. You can also see the entire list of options by running `ansi --help`.
+Need more? Check out the [examples/](examples/) folder.
 
 
 ### Display Manipulation
@@ -115,7 +133,7 @@ The short version of these options comes from the command they are implementing.
 
 * `--insert-chars[=N]`, `--insert-char[=N]`, `--ich[=N]` - Insert blanks at cursor, shifting the line right.
 * `--erase-display[=N]`, `--ed[=N]` - Erase in display. 0=below, 1=above, 2=all, 3=saved.
-* `--erase-lines[=N]`, `--erase-line[=N]`, `--el[=N]` - Erase in line. 0=right, 1=left, 2=all.
+* `--erase-line[=N]`, `--el[=N]` - Erase in line. 0=right, 1=left, 2=all.
 * `--insert-lines[=N]`, `--insert-line[=N]`, `--il[=N]`
 * `--delete-lines[=N]`, `--delete-line[=N]`, `--dl[=N]`
 * `--delete-chars[=N]`, `--delete-char[=N]`, `--dch[=N]`
@@ -123,6 +141,7 @@ The short version of these options comes from the command they are implementing.
 * `--scroll-down[=N]`, `--sd[=N]`
 * `--erase-chars[=N]`, `--erase-char[=N]`, `--ech[=N]`
 * `--repeat[=N]`, `--rep[=N]` - Repeat preceding character N times.
+
 
 ### Cursor
 
@@ -136,20 +155,20 @@ The short version of these options comes from the command they are implementing.
 * `--previous-line[=N]`, `--prev-line[=N]`, `--cpl[=N]`
 * `--column[=N]`, `--cha[=N]`
 * `--position[=[ROW],[COL]]`, `--cup[=[ROW],[COL]]`
-* `--tab-forward[=N]` - Move forward N tab stops.
-* `--tab-backward[=N]` - Move backward N tab stops.
+* `--tab-forward[=N]`, `--cht[=N]` - Move forward N tab stops.
+* `--tab-backward[=N]`, `--cbt[=N]` - Move backward N tab stops.
 * `--column-relative[=N]`, `--hpr[=N]`
 * `--line[=N]`, `--vpa[=N]`
 * `--line-relative[=N]`, `--vpr[=N]`
-* `--save-cursor` - Saves the cursor position.  By default, this will restore the cursor after writing text to the terminal unless you use `--no-restore`.
-* `--restore-cursor` - This just restores the cursor position.  Normally this executes at the end when you use `--save-cursor`.
-* `--hide-cursor` - This also will show the cursor at the end unless you use `--no-restore`.
+* `--save-cursor` - Saves the cursor position. The cursor is restored after writing the text unless you use `--no-restore`.
+* `--restore-cursor` - Restores the cursor position.
+* `--hide-cursor` - The cursor is shown again at the end unless you use `--no-restore`.
 * `--show-cursor`
 
 
 ### Text (Attributes)
 
-All of these options will automatically reset to normal text unless `--no-reset` is used. Below, the codes are grouped into similar functionality and the flag to disable that attribute is listed with the group it controls, so you can correlate the flags more easily.
+All of these are reset at the end unless `--no-restore` is used. The codes are grouped by what turns them off:
 
 * `--bold` and `--faint` can be reset with `--normal`
 * `--italic` and `--fraktur` can be reset with `--plain`
@@ -166,7 +185,7 @@ All of these options will automatically reset to normal text unless `--no-reset`
 
 ### Text (Foreground)
 
-All of these options will automatically reset to the default color unless `--no-reset` is used. To preview the colors, use `--color-table`.
+These are reset to the default color at the end unless `--no-restore` is used. To preview the colors, use `--color-table`.
 
 * `--black` and `--black-intense`
 * `--red` and `--red-intense`
@@ -182,7 +201,7 @@ All of these options will automatically reset to the default color unless `--no-
 
 ### Text (Background)
 
-All of these options will automatically reset to the default color unless `--no-reset` is used. To preview the colors, use `--color-table`.
+These are reset to the default color at the end unless `--no-restore` is used. To preview the colors, use `--color-table`.
 
 * `--bg-black` and `--bg-black-intense`
 * `--bg-red` and `--bg-red-intense`
@@ -198,7 +217,7 @@ All of these options will automatically reset to the default color unless `--no-
 
 ### Text (Reset)
 
-These options force a reset of colors.  This is useful if you used `--no-reset` or are correcting the appearance of a misbehaving terminal.
+These options force a reset of colors. This is useful if you used `--no-restore` or are correcting the appearance of a misbehaving terminal.
 
 * `--reset-attrib` - Reset all attributes
 * `--reset-foreground` - Reset the foreground to default
@@ -209,9 +228,7 @@ These options force a reset of colors.  This is useful if you used `--no-reset` 
 
 ### Reporting
 
-All of these commands send a special code to the terminal.  The terminal responds as though someone typed something very fast.  In order for these to work, `ansi` must read from stdin directly.  This won't work if you are piping in a file or replace stdin in another way.
-
-The ANSI codes are written to stdout in order that the terminal might respond immediately. The result of the report is written to stdout.
+These send a query to the terminal, which answers as though someone typed something very fast. `ansi` reads the answer from stdin, so stdin must be the terminal: this won't work if you pipe in a file or replace stdin in another way. The result is written to stdout, so `ansi --report-position | cut -d , -f 1` works. If the terminal does not answer within 1 second, the command fails.
 
 * `--report-position` - ROW,COL
 * `--report-window-state` - "open" or "iconified"
@@ -229,33 +246,26 @@ The ANSI codes are written to stdout in order that the terminal might respond im
 * `--color-codes` - Show all of the 256 color codes.
 * `--icon=NAME` - Set the icon.
 * `--title=TITLE` - Set the title of the terminal.
-* `--no-restore` - Do not issue reset codes when changing colors and saving the cursor.  For example, if you use `--green` then the text will automatically be reset to the default color when the command terminates.  With `--no-restore` set, the text will stay green and subsequent commands that output will keep writing in green until something else changes the terminal.
+* `--no-restore` - Do not issue reset codes when changing colors and saving the cursor. For example, if you use `--green` then the text will automatically be reset to the default color when the command terminates. With `--no-restore` set, the text will stay green and subsequent commands that output will keep writing in green until something else changes the terminal.
 * `-n`, `--no-newline` - Do not add a newline at the end.
 * `--bell` - Add the terminal's bell sequence to the output.
 * `--reset` - Reset all colors, clear the screen, show the cursor, restore the primary font, and move to 1,1.
+* `-h`, `--help` - Show the help.
 
 
-Library Functions
------------------
+Library API
+===========
 
-If you decide to leverage `ansi` as a Bash library and you load its functions into your environment, you gain access to the following functions. You will notice that they, for the most part, mirror the option names of the command-line program. These functions only do their one task and do not reset the terminal when done. Any exceptions to this are clearly called out.
+Load the functions with any of these. None of them runs the command.
 
-In order to source `ansi` into the environment you will have to use one of a few different methods.
-
-Loading via [BPM], after you add `ansi` to your dependencies in your `bpm.ini` file.
-
-    . bpm
+    . bpm                     # In a bpm project
     bpm::include ansi
 
-Loading when `ansi` is installed manually into your path somewhere. Coincidentally, this also works when you use [BPM] to install the tool globally.
+    . ansi                    # The command, when it is in your PATH
+    . path/to/ansi            # The command file, anywhere
+    . path/to/libansi         # The library file
 
-    . ansi
-
-Loading when you include `ansi` in your project.
-
-    . path/to/the/file/ansi
-
-When using this to change the color or perform terminal manipulation, make sure to send the reset codes.
+The functions mostly mirror the command-line options. They write the escape code to stdout, do only their one task and do not reset anything afterwards, so send the reset codes yourself:
 
     ansi::green
     echo "This is green text"
@@ -263,14 +273,12 @@ When using this to change the color or perform terminal manipulation, make sure 
     # You must manually reset the colors
     ansi::resetForeground
 
-All of the functions write to stdout except `ansi::report`. That one uses stderr to query the terminal and its result will go into the `ANSI_REPORT` environment variable.
+None of the functions check whether the terminal supports ANSI unless noted. They will happily write out ANSI codes even if the terminal will not recognize them.
 
-None of the functions care if the terminal supports ANSI unless otherwise noted. They will happily write out ANSI codes even if the terminal will not recognize them.
+The variables `ANSI_ESC`, `ANSI_CSI` (ESC `[`), `ANSI_OSC` (ESC `]`) and `ANSI_ST` (ESC `\`) hold the escape sequences the functions use.
 
 
 ### Display Manipulation
-
-The short version of these options comes from the command they are implementing.
 
 * `ansi::insertChars` - Inserts blanks at the cursor, shifting the line right. Takes an optional argument for the number of characters.
 * `ansi::eraseDisplay` - Takes an optional argument where `0` is below, `1` is above, `2` is all, and `3` is saved.
@@ -286,8 +294,6 @@ The short version of these options comes from the command they are implementing.
 
 ### Cursor
 
-The short version of these options comes from the command they are implementing.
-
 * `ansi::up` - Moves the cursor up. Takes an optional argument for the number of lines.
 * `ansi::down` - Moves the cursor down. Takes an optional argument for the number of lines.
 * `ansi::forward` - Moves the cursor forwards. Takes an optional argument for the number of characters.
@@ -300,7 +306,7 @@ The short version of these options comes from the command they are implementing.
 * `ansi::tabBackward` - Moves backward a number of tab stops. Takes an optional argument for the number of tab stops.
 * `ansi::columnRelative` - Moves the cursor left or right a number of columns. Takes an optional argument for the number of columns.
 * `ansi::line` - Moves the cursor to a specific line. Takes an optional argument for the line number.
-* `ansi::lineRelative` Moves the cursor up or down a number of lines. Takes an optional argument for the number of lines.
+* `ansi::lineRelative` - Moves the cursor up or down a number of lines. Takes an optional argument for the number of lines.
 * `ansi::saveCursor` - Saves the cursor position.
 * `ansi::restoreCursor` - Restores the cursor position.
 * `ansi::hideCursor` - Makes the cursor invisible.
@@ -309,11 +315,11 @@ The short version of these options comes from the command they are implementing.
 
 ### Text (Attributes)
 
-All of these options will automatically reset to normal text unless `--no-reset` is used. Below, the codes are grouped into similar functionality and the flag to disable that attribute is listed with the group it controls, so you can correlate the flags more easily.
+Grouped by the function that turns them off:
 
 * `ansi::bold` and `ansi::faint` can be reset with `ansi::normal`
 * `ansi::italic` and `ansi::fraktur` can be reset with `ansi::plain`
-* `ansi::underline` and `ansi::double-underline` are reset with `ansi::noUnderline`
+* `ansi::underline` and `ansi::doubleUnderline` are reset with `ansi::noUnderline`
 * `ansi::blink` and `ansi::rapidBlink` are reset with `ansi::noBlink`
 * `ansi::inverse` is removed with `ansi::noInverse`
 * `ansi::invisible` is changed back with `ansi::visible`
@@ -326,7 +332,7 @@ All of these options will automatically reset to normal text unless `--no-reset`
 
 ### Text (Foreground)
 
-All of these options will automatically reset to the default color unless `--no-reset` is used. To preview the colors, use `--color-table`.
+Reset with `ansi::resetForeground`. To preview the colors, use `ansi::colorTable`.
 
 * `ansi::black` and `ansi::blackIntense`
 * `ansi::red` and `ansi::redIntense`
@@ -342,7 +348,7 @@ All of these options will automatically reset to the default color unless `--no-
 
 ### Text (Background)
 
-All of these options will automatically reset to the default color unless `--no-reset` is used. To preview the colors, use `--color-table`.
+Reset with `ansi::resetBackground`. To preview the colors, use `ansi::colorTable`.
 
 * `ansi::bgBlack` and `ansi::bgBlackIntense`
 * `ansi::bgRed` and `ansi::bgRedIntense`
@@ -358,8 +364,6 @@ All of these options will automatically reset to the default color unless `--no-
 
 ### Text (Reset)
 
-These options force a reset of colors.  This is useful if you used `--no-reset` or are correcting the appearance of a misbehaving terminal.
-
 * `ansi::resetAttributes` - Reset all attributes
 * `ansi::resetForeground` - Reset the foreground to default
 * `ansi::resetBackground` - Reset the background to default
@@ -369,11 +373,14 @@ These options force a reset of colors.  This is useful if you used `--no-reset` 
 
 ### Reporting
 
-All of these commands send a special code to the terminal.  The terminal responds as though someone typed something very fast.  In order for these to work, `ansi` must read from stdin directly.  This won't work if you are piping in a file or replace stdin in another way.
+These send a query to the terminal and read its answer from stdin, which must be the terminal. They fail (return 1) when the terminal does not answer within 1 second.
 
-The ANSI codes are written to stdout in order that the terminal might respond immediately. The result of the report is written to stdout.
+* `ansi::report QUERY PREFIX SUFFIX [VARIABLE]` - Helper to query the terminal. Sends `QUERY` after `ANSI_CSI` (Bash's `read` writes it to stderr, and only when stdin is a terminal), reads an answer that starts with `PREFIX` and ends with `SUFFIX`, and stores what is between them in `VARIABLE`. Without `VARIABLE` the answer goes into `ANSI_REPORT`. `VARIABLE` must be a plain variable name (`[a-zA-Z_][a-zA-Z0-9_]*`); anything else returns 1 without querying the terminal. Returns 1 when the answer does not start with `PREFIX` or does not arrive in time.
 
-* `ansi::report` - Helper function to assist with querying the terminal for information. Writes a query to stderr (file descriptor 2), listens for information from stdin (file descriptor 0) and returns the result through the environment variable `ANSI_REPORT`.
+        if ansi::report 6n "$ANSI_CSI" R position; then
+            echo "Row;column: $position"
+        fi
+
 * `ansi::reportPosition` - ROW,COL
 * `ansi::reportWindowState` - "open" or "iconified"
 * `ansi::reportWindowPosition` - X,Y
@@ -383,22 +390,21 @@ The ANSI codes are written to stdout in order that the terminal might respond im
 * `ansi::reportIcon`
 * `ansi::reportTitle`
 
+The `ansi::report*` functions write their result to stdout and also leave the raw answer in `ANSI_REPORT`.
+
 
 ### Miscellaneous
 
-* `ansi::colorTable` - Display a color table.
+* `ansi` - Acts identically to the `ansi` command, without starting a new process.
+* `ansi::isAnsiSupported` - Returns true (0) when ANSI is supported: when `ANSI_FORCE_SUPPORT` is set, when `tput colors` reports 8 or more colors, or, without `tput`, when the terminal answers a device attributes query.
+* `ansi::colorTable` - Show a table of the standard colors and text attributes.
 * `ansi::colorCodes` - Show all of the 256 color codes.
 * `ansi::icon` - Set the icon. Takes an optional argument of the icon to set.
-* `ansi::title` - Set the title of the terminal.  Takes an optional argument of the title to set.
+* `ansi::title` - Set the title of the terminal. Takes an optional argument of the title to set.
 * `ansi::bell` - Send the bell character to the terminal. The terminal may beep, ding, or produce no sound.
-* `ansi::reset` - Reset all colors, clear the screen, show the cursor and move to 1,1.
-* `ansi::colorCodes` - Show a table of the available color codes.
-* `ansi::colorCodePatch` - Helper function to show a patch of color. Internal use only.
-* `ansi::colorTable` - Show a table of the different standard colors, text attributes, and similar things.
-* `ansi::colorTableLine` - Helper function to show a line of colors.
-* `ansi::isAnsiSupported` - Returns true (0) when ANSI is supported. Tries checking using tools, falls back to querying the terminal.
+* `ansi::reset` - Reset all colors, clear the screen, show the cursor, restore the primary font and move to 1,1.
 * `ansi::showHelp` - Shows the help for the `ansi` command.
-* `ansi` - This function will act identically to the `ansi` command. Calling `ansi` once the library has been sourced will not spawn a subshell and instead will call functions only, greatly increasing the speed.
+* `ansi::colorCodePatch` and `ansi::colorTableLine` - Helpers for the tables. Internal use only.
 
 When setting the icon and the title, make sure to quote the value correctly so spaces are sent within the argument.
 
@@ -409,10 +415,22 @@ When setting the icon and the title, make sure to quote the value correctly so s
     ansi::title "Tests are running"
 
 
+Development
+===========
+
+    bpm install       # Installs sourced and unittest
+    bpm run test      # Runs the tests in test/
+    bpm run build     # Rebuilds ansi from src/ansi and libansi (bpm 2.1.0 or newer)
+
+Change `libansi` or `src/ansi`, never the built `ansi` file, then run `bpm run build` and commit both. CI checks that `ansi` is up to date with `bpm bundle --check`.
+
+
 License
--------
+=======
 
-This project is licensed under a MIT style license with an additional non-advertising clause.  See [LICENSE.md](LICENSE.md) for more information.
+This project is licensed under the MIT license with two additional clauses: the names of the copyright holders may not be used in advertising or to promote the sale or use of the software without prior written permission, and end-user documentation of a redistribution must include the acknowledgment "This product includes software developed by contributors" (or it may appear in the software itself). See [LICENSE.md](LICENSE.md) for the full text.
 
 
-[BPM]: https://github.com/bpm-rocks/bpm/
+[bpkg]: https://github.com/bpkg/bpkg
+[bpm]: https://github.com/bpm-rocks/bpm
+[sourced]: https://github.com/bpm-rocks/sourced

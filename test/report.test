@@ -1,0 +1,164 @@
+#!/usr/bin/env bash
+
+# ansi::report, the report functions and ansi::isAnsiSupported. A real
+# terminal is not needed: the terminal's answer is given on stdin. Bash only
+# writes the query when stdin is a terminal, so it is not checked here.
+
+# bpm is found on PATH at runtime, so ShellCheck can not follow it.
+# shellcheck disable=SC1091
+. bpm
+bpm::include unittest
+unittest::run
+
+# shellcheck source=test/helpers.sh
+. ./helpers.sh
+# shellcheck source=libansi
+. ../libansi
+
+e=$'\033'
+
+unittest::setup() {
+    testDir=$(mktemp -d) || return 1
+}
+
+unittest::teardown() {
+    rm -rf "${testDir:?}"
+}
+
+unittest::case::report-sets-ANSI_REPORT() {
+    ANSI_REPORT=""
+    ansi::report 6n "${e}[" R <<< "${e}[12;34R" || return 1
+    [[ "$ANSI_REPORT" == "12;34" ]]
+}
+
+unittest::case::report-sets-the-named-variable() {
+    local position
+
+    ANSI_REPORT=unchanged
+    position=""
+    ansi::report 6n "${e}[" R position <<< "${e}[5;6R" || return 1
+    [[ "$position" == "5;6" && "$ANSI_REPORT" == unchanged ]]
+}
+
+unittest::case::report-sets-a-variable-named-like-its-locals() {
+    local report
+
+    report=""
+    ansi::report 6n "${e}[" R report <<< "${e}[7;8R" || return 1
+    [[ "$report" == "7;8" ]]
+}
+
+unittest::case::report-with-a-multi-character-suffix() {
+    local title
+
+    ansi::report 21t "${e}]l" "$e\\" title <<< "${e}]lMy Title$e\\" || return 1
+    [[ "$title" == "My Title" ]]
+}
+
+unittest::case::report-rejects-bad-variable-names() {
+    local name result
+
+    # The last name would run a command if it were used as a variable name.
+    # shellcheck disable=SC2016
+    for name in "" 1abc a-b "a b" 'x[$(touch "$testDir/ran")]'; do
+        result=0
+        ansi::report 6n "${e}[" R "$name" <<< "${e}[1;1R" || result=$?
+        [[ "$result" == 1 ]] || return 1
+    done
+
+    [[ ! -e "$testDir/ran" ]]
+}
+
+unittest::case::report-fails-on-the-wrong-prefix() {
+    local result
+
+    result=0
+    ANSI_REPORT=unchanged
+    ansi::report 6n "${e}[" R <<< "xx12;34R" || result=$?
+    [[ "$result" == 1 && "$ANSI_REPORT" == unchanged ]]
+}
+
+unittest::case::report-fails-without-an-answer() {
+    local result
+
+    result=0
+    ansi::report 6n "${e}[" R < /dev/null || result=$?
+    [[ "$result" == 1 ]]
+}
+
+# A cut-off answer returns 1 instead of exiting the caller's shell.
+unittest::case::report-fails-on-a-cut-off-answer() {
+    local result
+
+    result=0
+    ansi::report 6n "${e}[" R < <(printf '%s' "${e}[12;3") || result=$?
+    [[ "$result" == 1 ]]
+}
+
+unittest::case::report-functions() {
+    expectOutput $'12,34\n' ansi::reportPosition <<< "${e}[12;34R" || return 1
+    expectOutput $'40,120\n' ansi::reportWindowChars <<< "${e}[8;40;120t" || return 1
+    expectOutput $'50,200\n' ansi::reportScreenChars <<< "${e}[9;50;200t" || return 1
+    expectOutput $'600,800\n' ansi::reportWindowPixels <<< "${e}[4;600;800t" || return 1
+    expectOutput $'10,20\n' ansi::reportWindowPosition <<< "${e}[3;10;20t" || return 1
+    expectOutput $'Title\n' ansi::reportTitle <<< "${e}]lTitle$e\\" || return 1
+    expectOutput $'Icon\n' ansi::reportIcon <<< "${e}]LIcon$e\\"
+}
+
+unittest::case::report-window-state() {
+    expectOutput $'open\n' ansi::reportWindowState <<< "${e}[1t" || return 1
+    expectOutput $'iconified\n' ansi::reportWindowState <<< "${e}[2t" || return 1
+    expectOutput $'unknown (7)\n' ansi::reportWindowState <<< "${e}[7t"
+}
+
+unittest::case::isAnsiSupported-forced() {
+    ANSI_FORCE_SUPPORT=1
+    # No commands at all, so there is no tput.
+    # shellcheck disable=SC2123
+    PATH="$testDir/no-such-folder"
+    hash -r
+    ansi::isAnsiSupported < /dev/null
+}
+
+unittest::case::isAnsiSupported-tput-with-colors() {
+    unset ANSI_FORCE_SUPPORT
+    makeFakeTput "$testDir/bin" 256 || return 1
+    PATH="$testDir/bin"
+    hash -r
+    ansi::isAnsiSupported < /dev/null
+}
+
+unittest::case::isAnsiSupported-tput-without-colors() {
+    local result
+
+    unset ANSI_FORCE_SUPPORT
+    makeFakeTput "$testDir/bin" 2 || return 1
+    PATH="$testDir/bin"
+    hash -r
+    result=0
+    ansi::isAnsiSupported < /dev/null || result=$?
+    [[ "$result" == 1 ]]
+}
+
+# Without tput, the terminal is asked for its device attributes.
+unittest::case::isAnsiSupported-terminal-answers() {
+    unset ANSI_FORCE_SUPPORT
+    # No commands at all, so there is no tput.
+    # shellcheck disable=SC2123
+    PATH="$testDir/no-such-folder"
+    hash -r
+    ansi::isAnsiSupported <<< "${e}[?62;22c"
+}
+
+unittest::case::isAnsiSupported-terminal-does-not-answer() {
+    local result
+
+    unset ANSI_FORCE_SUPPORT
+    # No commands at all, so there is no tput.
+    # shellcheck disable=SC2123
+    PATH="$testDir/no-such-folder"
+    hash -r
+    result=0
+    ansi::isAnsiSupported < /dev/null || result=$?
+    [[ "$result" == 1 ]]
+}

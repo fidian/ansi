@@ -1,0 +1,144 @@
+#!/usr/bin/env bash
+
+# Exact bytes written by the escape-sequence functions of libansi.
+
+# bpm is found on PATH at runtime, so ShellCheck can not follow it.
+# shellcheck disable=SC1091
+. bpm
+bpm::include unittest
+unittest::run
+
+# shellcheck source=test/helpers.sh
+. ./helpers.sh
+# shellcheck source=libansi
+. ../libansi
+
+e=$'\033'
+
+unittest::case::variables() {
+    [[ "$ANSI_ESC" == "$e" ]] || return 1
+    [[ "$ANSI_CSI" == "${e}[" ]] || return 1
+    [[ "$ANSI_OSC" == "${e}]" ]] || return 1
+    [[ "$ANSI_ST" == "$e\\" ]] || return 1
+    [[ -z "$ANSI_REPORT" ]]
+}
+
+unittest::case::foreground-colors() {
+    expectOutput "${e}[30m" ansi::black || return 1
+    expectOutput "${e}[31m" ansi::red || return 1
+    expectOutput "${e}[32m" ansi::green || return 1
+    expectOutput "${e}[33m" ansi::yellow || return 1
+    expectOutput "${e}[34m" ansi::blue || return 1
+    expectOutput "${e}[35m" ansi::magenta || return 1
+    expectOutput "${e}[36m" ansi::cyan || return 1
+    expectOutput "${e}[37m" ansi::white || return 1
+    expectOutput "${e}[90m" ansi::blackIntense || return 1
+    expectOutput "${e}[91m" ansi::redIntense || return 1
+    expectOutput "${e}[97m" ansi::whiteIntense
+}
+
+unittest::case::background-colors() {
+    expectOutput "${e}[40m" ansi::bgBlack || return 1
+    expectOutput "${e}[41m" ansi::bgRed || return 1
+    expectOutput "${e}[47m" ansi::bgWhite || return 1
+    expectOutput "${e}[100m" ansi::bgBlackIntense || return 1
+    expectOutput "${e}[103m" ansi::bgYellowIntense || return 1
+    expectOutput "${e}[107m" ansi::bgWhiteIntense
+}
+
+unittest::case::color-codes-and-rgb() {
+    expectOutput "${e}[38;5;202m" ansi::color 202 || return 1
+    expectOutput "${e}[48;5;17m" ansi::bgColor 17 || return 1
+    expectOutput "${e}[38;2;1;2;3m" ansi::rgb 1 2 3 || return 1
+    expectOutput "${e}[48;2;255;128;0m" ansi::bgRgb 255 128 0
+}
+
+unittest::case::attributes() {
+    expectOutput "${e}[1m" ansi::bold || return 1
+    expectOutput "${e}[2m" ansi::faint || return 1
+    expectOutput "${e}[22m" ansi::normal || return 1
+    expectOutput "${e}[3m" ansi::italic || return 1
+    expectOutput "${e}[23m" ansi::plain || return 1
+    expectOutput "${e}[4m" ansi::underline || return 1
+    expectOutput "${e}[21m" ansi::doubleUnderline || return 1
+    expectOutput "${e}[24m" ansi::noUnderline || return 1
+    expectOutput "${e}[5m" ansi::blink || return 1
+    expectOutput "${e}[7m" ansi::inverse || return 1
+    expectOutput "${e}[9m" ansi::strike || return 1
+    expectOutput "${e}[53m" ansi::overline || return 1
+    expectOutput "${e}[60m" ansi::ideogramRight || return 1
+    expectOutput "${e}[65m" ansi::resetIdeogram
+}
+
+unittest::case::fonts() {
+    expectOutput "${e}[10m" ansi::font || return 1
+    expectOutput "${e}[13m" ansi::font 3 || return 1
+    expectOutput "${e}[10m" ansi::resetFont
+}
+
+unittest::case::resets() {
+    expectOutput "${e}[22;23;24;25;27;28;29;54;55m" ansi::resetAttributes || return 1
+    expectOutput "${e}[49m" ansi::resetBackground || return 1
+    expectOutput "${e}[0m" ansi::resetColor || return 1
+    expectOutput "${e}[39m" ansi::resetForeground || return 1
+    expectOutput "${e}[0m${e}[10m${e}[2J${e}[1;1H${e}[?25h" ansi::reset
+}
+
+unittest::case::cursor-movement() {
+    expectOutput "${e}[A" ansi::up || return 1
+    expectOutput "${e}[5A" ansi::up 5 || return 1
+    expectOutput "${e}[3B" ansi::down 3 || return 1
+    expectOutput "${e}[2C" ansi::forward 2 || return 1
+    expectOutput "${e}[D" ansi::backward || return 1
+    expectOutput "${e}[2E" ansi::nextLine 2 || return 1
+    expectOutput "${e}[F" ansi::previousLine || return 1
+    expectOutput "${e}[7G" ansi::column 7 || return 1
+    expectOutput "${e}[4a" ansi::columnRelative 4 || return 1
+    expectOutput "${e}[9d" ansi::line 9 || return 1
+    expectOutput "${e}[1e" ansi::lineRelative 1 || return 1
+    expectOutput "${e}[2I" ansi::tabForward 2 || return 1
+    expectOutput "${e}[Z" ansi::tabBackward
+}
+
+unittest::case::cursor-position() {
+    expectOutput "${e}[H" ansi::position || return 1
+    expectOutput "${e}[3;4H" ansi::position 3,4 || return 1
+    expectOutput "${e}[3;4H" ansi::position "3;4" || return 1
+    expectOutput "${e}[;8H" ansi::position ,8
+}
+
+unittest::case::cursor-state() {
+    expectOutput "${e}[s" ansi::saveCursor || return 1
+    expectOutput "${e}[u" ansi::restoreCursor || return 1
+    expectOutput "${e}[?25l" ansi::hideCursor || return 1
+    expectOutput "${e}[?25h" ansi::showCursor
+}
+
+unittest::case::display-manipulation() {
+    expectOutput "${e}[2J" ansi::eraseDisplay 2 || return 1
+    expectOutput "${e}[K" ansi::eraseLine || return 1
+    expectOutput "${e}[3@" ansi::insertChars 3 || return 1
+    expectOutput "${e}[2L" ansi::insertLines 2 || return 1
+    expectOutput "${e}[M" ansi::deleteLines || return 1
+    expectOutput "${e}[4P" ansi::deleteChars 4 || return 1
+    expectOutput "${e}[5X" ansi::eraseChars 5 || return 1
+    expectOutput "${e}[S" ansi::scrollUp || return 1
+    expectOutput "${e}[2T" ansi::scrollDown 2 || return 1
+    expectOutput "${e}[6b" ansi::repeat 6
+}
+
+unittest::case::title-icon-and-bell() {
+    expectOutput "${e}]2;Tests are running$e\\" ansi::title "Tests are running" || return 1
+    expectOutput "${e}]1;icon$e\\" ansi::icon icon || return 1
+    expectOutput "${e}]2;$e\\" ansi::title || return 1
+    expectOutput $'\a' ansi::bell
+}
+
+unittest::case::color-table-and-codes() {
+    local output
+
+    output=$(ansi::colorTable) || return 1
+    [[ "$output" == *"Legend:"* && "$output" == *"--double-underline "* ]] || return 1
+    output=$(ansi::colorCodes) || return 1
+    [[ "$output" == *"Grays:"* && "$output" == *"${e}[48;5;255m 255 ${e}[49m"* ]]
+}

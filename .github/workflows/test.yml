@@ -1,0 +1,53 @@
+name: Test
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+    branches: [master]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install bpm
+        run: |
+          mkdir -p "$RUNNER_TEMP/bin"
+          curl -fsSL -o "$RUNNER_TEMP/bin/bpm" https://raw.githubusercontent.com/bpm-rocks/bpm/master/bpm
+          chmod 755 "$RUNNER_TEMP/bin/bpm"
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+
+      - name: Install dependencies
+        run: |
+          bpm version
+          bpm install
+
+      - name: Run tests
+        run: bpm run test
+
+      # The folders are mounted at the same paths because bpm writes
+      # absolute paths into its generated command wrappers.
+      - name: Run tests on Bash 3.2
+        run: |
+          docker run --rm \
+            -v "$PWD:$PWD" -w "$PWD" \
+            -v "$RUNNER_TEMP/bin:/opt/bpm:ro" \
+            -e HOME=/tmp \
+            bash:3.2 \
+            bash -c 'PATH="/opt/bpm:$PATH" bpm run test'
+
+      # The ansi command is built from src/ansi with `bpm run build`, which
+      # builds in sourced and this package's own library, libansi (bpm 2.1.0
+      # or newer). It must match the committed file.
+      - name: Check the bundled command
+        run: bpm bundle --check -o ansi src/ansi
+
+      - name: ShellCheck
+        run: |
+          shellcheck --version
+          shellcheck libansi ansi src/ansi test/*.test test/helpers.sh

@@ -1,0 +1,11 @@
+{
+  "name": "ansi",
+  "version": "4.0.0",
+  "description": "Add colors, control the cursor, manipulate the screen using ANSI escape codes.",
+  "repo": "fidian/ansi",
+  "license": "SEE LICENSE IN LICENSE.md",
+  "global": false,
+  "scripts": [ "ansi" ],
+  "files": [ "libansi" ],
+  "install": "install -m 755 ansi $PREFIX/bin/ansi"
+}

@@ -1,0 +1,146 @@
+#!/usr/bin/env bash
+# Code in single quotes is run by another shell, so it must not expand here.
+# shellcheck disable=SC2016
+
+# The built `ansi` file keeps working the ways people used it before 4.0.0:
+# run as a command, sourced for its functions, and copied anywhere on its
+# own (bpkg, manual download). It has sourced and libansi built in.
+
+# bpm is found on PATH at runtime, so ShellCheck can not follow it.
+# shellcheck disable=SC1091
+. bpm
+bpm::include unittest
+unittest::run
+
+e=$'\033'
+
+# Plain assignments: `declare` here would make locals (see unittest README).
+unittest::setup() {
+    testDir=$(mktemp -d) || return 1
+
+    # A copy in a folder with spaces and nothing else, run without bpm.
+    commandDir="$testDir/a folder"
+    mkdir "$commandDir" || return 1
+    cp ../ansi "$commandDir/ansi" || return 1
+    export ANSI_FORCE_SUPPORT=1
+}
+
+unittest::teardown() {
+    rm -rf "${testDir:?}"
+}
+
+unittest::case::the-built-file-is-executable() {
+    [[ -x ../ansi ]]
+}
+
+unittest::case::run-as-a-command() {
+    local output
+
+    output=$("$commandDir/ansi" --red text; printf x) || return 1
+    [[ "$output" == "${e}[31mtext${e}[39m"$'\n'x ]]
+}
+
+unittest::case::run-with-bash() {
+    local output
+
+    output=$("$BASH" "$commandDir/ansi" -n --bold --green "two words") || return 1
+    [[ "$output" == "${e}[1m${e}[32mtwo words${e}[22;39m" ]]
+}
+
+unittest::case::run-from-stdin() {
+    local output
+
+    output=$("$BASH" -s -- -n --blue x < "$commandDir/ansi") || return 1
+    [[ "$output" == "${e}[34mx${e}[39m" ]]
+}
+
+unittest::case::runs-without-PATH() {
+    local output
+
+    output=$(PATH="" "$BASH" "$commandDir/ansi" -n --underline x) || return 1
+    [[ "$output" == "${e}[4mx${e}[24m" ]]
+}
+
+unittest::case::help() {
+    local output
+
+    output=$("$commandDir/ansi" --help) || return 1
+    [[ "$output" == "Generate ANSI escape codes"* ]]
+}
+
+unittest::case::failure-sets-the-exit-status() {
+    local result
+
+    result=0
+    "$commandDir/ansi" --report-position < /dev/null > /dev/null || result=$?
+    [[ "$result" == 1 ]]
+}
+
+unittest::case::sourcing-runs-nothing() {
+    local output
+
+    # Arguments given to `.` must not be taken as options.
+    output=$("$BASH" -c '. "$1" --red text' _ "$commandDir/ansi" 2>&1) || return 1
+    [[ -z "$output" ]]
+}
+
+unittest::case::sourcing-from-a-script-with-arguments-runs-nothing() {
+    local output
+
+    printf '%s\n' '. "$ANSI_FILE"' 'echo "args=$*"' > "$testDir/script"
+    output=$(ANSI_FILE="$commandDir/ansi" "$BASH" "$testDir/script" --red text 2>&1) || return 1
+    [[ "$output" == "args=--red text" ]]
+}
+
+unittest::case::sourcing-defines-functions-and-variables() {
+    local output
+
+    output=$(
+        # shellcheck disable=SC1090
+        . "$commandDir/ansi"
+        ansi::red
+        printf '%s|' "$ANSI_CSI"
+        ansi -n --green x
+    ) || return 1
+    [[ "$output" == "${e}[31m${e}[|${e}[32mx${e}[39m" ]]
+}
+
+unittest::case::sourcing-inside-a-function() {
+    local output
+
+    loader() {
+        # shellcheck disable=SC1090
+        . "$commandDir/ansi" --red text
+    }
+
+    output=$(loader; ansi::bold) || return 1
+    [[ "$output" == "${e}[1m" ]]
+}
+
+unittest::case::sourcing-does-not-need-PATH() {
+    local output
+
+    output=$(PATH="" "$BASH" -c '. "$1" && ansi::bold' _ "$commandDir/ansi" 2>&1) || return 1
+    [[ "$output" == "${e}[1m" ]]
+}
+
+unittest::case::built-file-does-not-need-bpm() {
+    ! grep -q -E '^[[:space:]]*(\. bpm|source bpm|bpm::)' ../ansi
+}
+
+unittest::case::library-example-works() {
+    local output
+
+    output=$(PATH="" "$BASH" ../examples/using-as-a-library) || return 1
+    [[ "$output" == "${e}[34mThis is blue"* && "$output" == *"${e}[32mThis is running a function${e}[39m" ]]
+}
+
+unittest::case::bpkg-json-matches-bpm-ini() {
+    local version
+
+    version=$(grep '^version=' ../bpm.ini) || return 1
+    version=${version#version=}
+    grep -q "\"version\": \"$version\"" ../bpkg.json || return 1
+    grep -q '"name": "ansi"' ../bpkg.json || return 1
+    grep -q '"scripts": \[ *"ansi" *\]' ../bpkg.json
+}

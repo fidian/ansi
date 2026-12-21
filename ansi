@@ -1,10 +1,94 @@
 #!/usr/bin/env bash
+# Bundled with "bpm bundle". Change the original script and bundle it
+# again instead of editing this file.
 #
-# ANSI code generator
+# Bundled packages, in load order:
+#
+#   sourced 1.0.0
+#     source: https://github.com/bpm-rocks/sourced/archive/refs/tags/1.0.0.tar.gz
+#     sha256: 54b932247db8f27204c4c7ebe2e15cdd8da0c7565576d73a27b39eb2c33b684d
+#
+#   ansi 4.0.0
+#     source: this project
+
+#
+# ANSI code generator: the `ansi` command
 #
 # © Copyright 2015 Tyler Akins
-# Licensed under the MIT license with an additional non-advertising clause
-# See http://github.com/fidian/ansi
+# Licensed under the MIT license with additional non-advertising and
+# acknowledgment clauses. See LICENSE.md.
+# See https://github.com/fidian/ansi
+#
+# This is the entry file of the command. The `ansi` file at the top of the
+# repository is built from it with `bpm run build` (`bpm bundle`), which
+# replaces the two `bpm::include` lines with the sourced library and
+# libansi, so the built file works on its own, without bpm.
+#
+# Running the built file runs the command. Sourcing it only defines the
+# functions and variables, as sourcing libansi does.
+
+
+# --- bpm bundle: sourced 1.0.0, libsourced ---
+#!/usr/bin/env bash
+# Tells whether a Bash file was sourced or run as a program. This file only
+# defines a function, so it can be sourced directly, included with bpm, or
+# copied into a script made with "bpm bundle".
+
+
+# Succeeds (returns 0) when the code calling it belongs to a file that was
+# sourced, and fails (returns 1) when that file is the program being run.
+#
+# It walks the FUNCNAME stack. Sourcing a file adds a "source" frame; the
+# program that Bash runs sits on Bash's own bottom "main" frame. The nearest
+# of the two wins, so the answer is about the file that holds the calling
+# code, even from inside functions.
+#
+# Examples
+#
+#   main() {
+#       echo "Hello"
+#   }
+#
+#   sourced::isSourced || main "$@"
+#
+# Returns 0 when sourced, 1 when run.
+sourced::isSourced() {
+    local i=1 last=$((${#FUNCNAME[@]} - 1))
+
+    while [[ "$i" -le "$last" ]]; do
+        case "${FUNCNAME[$i]}" in
+            source)
+                return 0
+                ;;
+
+            main)
+                # Only Bash's own bottom frame counts, not a user function
+                # named "main".
+                [[ "$i" -eq "$last" ]] && return 1
+                ;;
+        esac
+
+        i=$((i + 1))
+    done
+
+    # No file frame, such as "bash < script": being run.
+    return 1
+}
+
+# --- bpm bundle: end of bundled libraries ---
+
+# --- bpm bundle: ansi 4.0.0, libansi ---
+#!/usr/bin/env bash
+#
+# ANSI code generator: the library
+#
+# © Copyright 2015 Tyler Akins
+# Licensed under the MIT license with additional non-advertising and
+# acknowledgment clauses. See LICENSE.md.
+# See https://github.com/fidian/ansi
+#
+# This file only defines functions and ANSI_* variables; loading it runs
+# nothing. The `ansi` command is built from src/ansi with `bpm run build`.
 
 ANSI_ESC=$'\033'
 ANSI_CSI="${ANSI_ESC}["
@@ -537,28 +621,51 @@ ansi::repeat() {
     printf '%s%sb' "$ANSI_CSI" "${1-}"
 }
 
+# Queries the terminal and reads its answer from stdin.
+#
+# $1 - The query, sent after CSI (for example "6n").
+# $2 - The prefix the answer must start with.
+# $3 - The suffix that ends the answer.
+# $4 - Variable that receives the answer, without the prefix and suffix.
+#      Optional; defaults to ANSI_REPORT. Must match [a-zA-Z_][a-zA-Z0-9_]*.
+#
+# The query is the prompt of `read`, so Bash only writes it (to stderr) when
+# stdin is a terminal.
+#
+# Returns 0 on success. Returns 1 when the variable name is invalid, when the
+# answer does not start with the prefix, or when the terminal does not answer
+# within 1 second.
 ansi::report() {
-    local buff c report
+    local ansiBuff ansiChar ansiReport ansiTarget
 
-    report=""
+    ansiTarget=${4-ANSI_REPORT}
 
-    # Note: read bypass piping, which lets this work:
-    # ansi --report-window-chars | cut -d , -f 1
-    read -p "$ANSI_CSI$1" -r -N "${#2}" -s -t 1 buff
-
-    if [ "$buff" != "$2" ]; then
+    if [[ ! "$ansiTarget" =~ ^[a-zA-Z_][a-zA-Z0-9_]*$ ]]; then
         return 1
     fi
 
-    read -r -N "${#3}" -s -t 1 buff
+    ansiBuff=""
+    ansiChar=""
+    ansiReport=""
 
-    while [[ "$buff" != "$3" ]]; do
-        report="$report${buff:0:1}"
-        read -r -N 1 -s -t 1 c || exit 1
-        buff="${buff:1}$c"
+    # Note: read bypass piping, which lets this work:
+    # ansi --report-window-chars | cut -d , -f 1
+    # "-d '' -n" instead of "-N" works on Bash 3.2 too.
+    IFS= read -p "$ANSI_CSI$1" -r -d '' -n "${#2}" -s -t 1 ansiBuff || :
+
+    if [[ "$ansiBuff" != "$2" ]]; then
+        return 1
+    fi
+
+    IFS= read -r -d '' -n "${#3}" -s -t 1 ansiBuff || :
+
+    while [[ "$ansiBuff" != "$3" ]]; do
+        ansiReport="$ansiReport${ansiBuff:0:1}"
+        IFS= read -r -d '' -n 1 -s -t 1 ansiChar || return 1
+        ansiBuff="${ansiBuff:1}$ansiChar"
     done
 
-    ANSI_REPORT=$report
+    printf -v "$ansiTarget" '%s' "$ansiReport"
 }
 
 ansi::reportPosition() {
@@ -702,7 +809,7 @@ Display Manipulation
     --erase-display[=N], --ed[=N]
                              Erase in display. 0=below, 1=above, 2=all,
                              3=saved.
-    --erase-line=[N], --el[=N]
+    --erase-line[=N], --el[=N]
                              Erase in line. 0=right, 1=left, 2=all.
     --insert-lines[=N], --insert-line[=N], --il[=N]
     --delete-lines[=N], --delete-line[=N], --dl[=N]
@@ -836,7 +943,7 @@ ansi::yellowIntense() {
 }
 
 ansi() {
-    local addNewline b g m r readOptions restoreText restoreCursorPosition restoreCursorVisibility supported triggerRestore
+    local addNewline arg b g m r readOptions restoreText restoreCursorPosition restoreCursorVisibility supported triggerRestore
     local m10 m22 m23 m24 m25 m27 m28 m29 m39 m49 m54 m55 m65
 
     addNewline=true
@@ -876,7 +983,7 @@ ansi() {
                 $supported && ansi::insertChars
                 ;;
 
-            --insert-chars=* | insert-char=* | --ich=*)
+            --insert-chars=* | --insert-char=* | --ich=*)
                 $supported && ansi::insertChars "${1#*=}"
                 ;;
 
@@ -948,7 +1055,7 @@ ansi() {
                 $supported && ansi::repeat
                 ;;
 
-            --repeat=* | --rep=N)
+            --repeat=* | --rep=*)
                 $supported && ansi::repeat "${1#*=}"
                 ;;
 
@@ -1527,7 +1634,7 @@ ansi() {
                 ;;
 
             --reset-ideogram)
-                $supported && ansi::noIdeogram
+                $supported && ansi::resetIdeogram
                 ;;
 
             # Miscellaneous
@@ -1602,8 +1709,11 @@ ansi() {
     printf '%s' "${1-}"
 
     if [[ "$#" -gt 1 ]]; then
-        shift || :
-        printf "${IFS:0:1}%s" "${@}"
+        shift
+
+        for arg in "$@"; do
+            printf '%s%s' "${IFS:0:1}" "$arg"
+        done
     fi
 
     if $supported && $triggerRestore; then
@@ -1626,8 +1736,6 @@ ansi() {
     fi
 }
 
+# --- bpm bundle: end of bundled libraries ---
 
-# Run if not sourced
-if [[ "$0" == "${BASH_SOURCE[0]}" ]]; then
-    ansi "$@" || exit $?
-fi
+sourced::isSourced || ansi "$@" || exit $?

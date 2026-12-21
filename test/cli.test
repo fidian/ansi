@@ -1,0 +1,209 @@
+#!/usr/bin/env bash
+
+# Option parsing of the `ansi` command, through the `ansi` function in
+# libansi. compat.test runs the built command file itself.
+
+# bpm is found on PATH at runtime, so ShellCheck can not follow it.
+# shellcheck disable=SC1091
+. bpm
+bpm::include unittest
+unittest::run
+
+# shellcheck source=test/helpers.sh
+. ./helpers.sh
+# shellcheck source=libansi
+. ../libansi
+
+e=$'\033'
+
+# Plain assignments: `declare` here would make locals (see unittest README).
+unittest::setup() {
+    ANSI_FORCE_SUPPORT=1
+    testDir=$(mktemp -d) || return 1
+}
+
+unittest::teardown() {
+    rm -rf "${testDir:?}"
+}
+
+unittest::case::text-gets-a-newline() {
+    expectOutput $'text\n' ansi text
+}
+
+unittest::case::no-arguments-writes-a-newline() {
+    expectOutput $'\n' ansi
+}
+
+unittest::case::no-newline() {
+    expectOutput "text" ansi -n text || return 1
+    expectOutput "text" ansi --no-newline text
+}
+
+unittest::case::words-are-joined-with-the-first-character-of-IFS() {
+    expectOutput $'one two  three\n' ansi one "two " three || return 1
+    IFS=,
+    expectOutput $'a,b\n' ansi a b
+}
+
+unittest::case::text-with-percent-and-backslash() {
+    expectOutput $'100% \\n done\n' ansi "100%" '\n' "done"
+}
+
+unittest::case::color-is-restored() {
+    expectOutput "${e}[31mtext${e}[39m"$'\n' ansi --red text
+}
+
+unittest::case::several-attributes-are-restored-together() {
+    expectOutput "${e}[1m${e}[4m${e}[42mx${e}[22;24;49m"$'\n' ansi --bold --underline --bg-green x
+}
+
+unittest::case::no-restore() {
+    expectOutput "${e}[31mtext"$'\n' ansi --no-restore --red text
+}
+
+unittest::case::options-are-applied-in-order() {
+    expectOutput "${e}[32m${e}[31mx${e}[39m" ansi -n --green --red x
+}
+
+unittest::case::double-dash-ends-options() {
+    expectOutput $'--red\n' ansi -- --red
+}
+
+unittest::case::unknown-option-is-text() {
+    expectOutput $'--nope text\n' ansi --nope text
+}
+
+unittest::case::cursor-options-with-and-without-values() {
+    expectOutput "${e}[B" ansi -n --down || return 1
+    expectOutput "${e}[3B" ansi -n --down=3 || return 1
+    expectOutput "${e}[3B" ansi -n --cud=3 || return 1
+    expectOutput "${e}[2;5H" ansi -n --position=2,5 || return 1
+    expectOutput "${e}[2;5H" ansi -n --cup=2,5 || return 1
+    expectOutput "${e}[4G" ansi -n --cha=4 || return 1
+    expectOutput "${e}[2I${e}[Z" ansi -n --tab-forward=2 --cbt
+}
+
+unittest::case::save-cursor-is-restored() {
+    expectOutput "${e}[sx${e}[u" ansi -n --save-cursor x || return 1
+    expectOutput "${e}[sx" ansi -n --no-restore --save-cursor x
+}
+
+unittest::case::hidden-cursor-is-shown() {
+    expectOutput "${e}[?25lx${e}[?25h" ansi -n --hide-cursor x
+}
+
+unittest::case::display-options() {
+    expectOutput "${e}[2J" ansi -n --ed=2 || return 1
+    expectOutput "${e}[K" ansi -n --erase-line || return 1
+    expectOutput "${e}[2@" ansi -n --insert-chars=2 || return 1
+    expectOutput "${e}[2@" ansi -n --insert-char=2 || return 1
+    expectOutput "${e}[2@" ansi -n --ich=2 || return 1
+    expectOutput "${e}[3b" ansi -n --repeat=3 || return 1
+    expectOutput "${e}[3b" ansi -n --rep=3 || return 1
+    expectOutput "${e}[S${e}[2T" ansi -n --su --scroll-down=2
+}
+
+unittest::case::color-values() {
+    expectOutput "${e}[38;5;202mx${e}[39m" ansi -n --color=202 x || return 1
+    expectOutput "${e}[48;5;17mx${e}[49m" ansi -n --bg-color=17 x || return 1
+    expectOutput "${e}[38;2;1;2;3mx${e}[39m" ansi -n --rgb=1,2,3 x || return 1
+    expectOutput "${e}[48;2;4;5;6mx${e}[49m" ansi -n --bg-rgb=4,5,6 x
+}
+
+unittest::case::intense-colors() {
+    expectOutput "${e}[91mx${e}[39m" ansi -n --red-intense x || return 1
+    expectOutput "${e}[104mx${e}[49m" ansi -n --bg-blue-intense x
+}
+
+unittest::case::fonts() {
+    expectOutput "${e}[13mx${e}[10m" ansi -n --font=3 x || return 1
+    expectOutput "${e}[10mx" ansi -n --font=0 x || return 1
+    expectOutput "${e}[10mx" ansi -n --font x
+}
+
+unittest::case::ideograms() {
+    expectOutput "${e}[60mx${e}[65m" ansi -n --ideogram-right x || return 1
+    expectOutput "${e}[65m" ansi -n --reset-ideogram
+}
+
+unittest::case::reset-options() {
+    expectOutput "${e}[22;23;24;25;27;28;29;54;55m" ansi -n --reset-attrib || return 1
+    expectOutput "${e}[39m${e}[49m${e}[0m${e}[10m" ansi -n --reset-foreground --reset-background --reset-color --reset-font || return 1
+    expectOutput "${e}[0m${e}[10m${e}[2J${e}[1;1H${e}[?25h" ansi -n --reset
+}
+
+unittest::case::title-icon-and-bell() {
+    expectOutput "${e}]2;My title$e\\" ansi -n "--title=My title" || return 1
+    expectOutput "${e}]1;$e\\" ansi -n --icon || return 1
+    expectOutput $'\a' ansi -n --bell
+}
+
+unittest::case::help() {
+    local output
+
+    output=$(ansi --help) || return 1
+    [[ "$output" == *"Usage"* && "$output" == *"--report-position"* ]] || return 1
+    output=$(ansi -h --red x) || return 1
+    [[ "$output" == "Generate ANSI escape codes"* ]]
+}
+
+unittest::case::color-table-and-codes() {
+    local output
+
+    output=$(ansi --color-table) || return 1
+    [[ "$output" == *"Legend:"* ]] || return 1
+    output=$(ansi --color-codes) || return 1
+    [[ "$output" == *"Grays:"* ]]
+}
+
+unittest::case::report-position() {
+    local output
+
+    output=$(ansi --report-position <<< "${e}[12;34R") || return 1
+    [[ "$output" == "12,34" ]]
+}
+
+unittest::case::report-window-state() {
+    local output
+
+    output=$(ansi --report-window-state <<< "${e}[2t") || return 1
+    [[ "$output" == "iconified" ]]
+}
+
+unittest::case::report-without-an-answer-fails() {
+    local result
+
+    result=0
+    ansi --report-position < /dev/null > /dev/null || result=$?
+    [[ "$result" == 1 ]]
+}
+
+# Without ANSI support, only the text is written.
+unittest::case::unsupported-terminal-writes-plain-text() {
+    unset ANSI_FORCE_SUPPORT
+    makeFakeTput "$testDir/bin" 2 || return 1
+    PATH="$testDir/bin:$PATH"
+    hash -r
+    expectOutput $'text\n' ansi --bold --red --position=1,1 text || return 1
+    expectOutput $'ANSI is not supported in this terminal.\n' ansi --color-table
+}
+
+unittest::case::unsupported-terminal-report-fails() {
+    local result
+
+    unset ANSI_FORCE_SUPPORT
+    makeFakeTput "$testDir/bin" 2 || return 1
+    PATH="$testDir/bin:$PATH"
+    hash -r
+    result=0
+    ansi --report-position <<< "${e}[1;1R" > /dev/null || result=$?
+    [[ "$result" == 1 ]]
+}
+
+unittest::case::supported-terminal-from-tput() {
+    unset ANSI_FORCE_SUPPORT
+    makeFakeTput "$testDir/bin" 256 || return 1
+    PATH="$testDir/bin:$PATH"
+    hash -r
+    expectOutput "${e}[31mx${e}[39m" ansi -n --red x
+}
