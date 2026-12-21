@@ -127,6 +127,17 @@ unittest::case::display-manipulation() {
     expectOutput "${e}[6b" ansi::repeat 6
 }
 
+unittest::case::hyperlink() {
+    expectOutput "${e}]8;;https://example.com/a?b=c$e\\" ansi::hyperlink "https://example.com/a?b=c" || return 1
+    expectOutput "${e}]8;id=1;x$e\\" ansi::hyperlink x id=1 || return 1
+    expectOutput "${e}]8;;$e\\" ansi::hyperlink
+}
+
+unittest::case::cursor-shape() {
+    expectOutput "${e}[2 q" ansi::cursorShape 2 || return 1
+    expectOutput "${e}[ q" ansi::cursorShape
+}
+
 unittest::case::title-icon-and-bell() {
     expectOutput "${e}]2;Tests are running$e\\" ansi::title "Tests are running" || return 1
     expectOutput "${e}]1;icon$e\\" ansi::icon icon || return 1

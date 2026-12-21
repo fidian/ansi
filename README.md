@@ -70,7 +70,7 @@ Requirements
 ------------
 
 * Bash 3.2 or newer.
-* Your terminal decides which codes work. `ansi` checks for support with `tput colors` and falls back to asking the terminal. Set `ANSI_FORCE_SUPPORT` to any non-empty value to always write the codes, for example when another program interprets them later.
+* Your terminal decides which codes work. `ansi` checks for support with `tput colors` and falls back to asking the terminal when stdin is a terminal. Set `ANSI_FORCE_SUPPORT` to any non-empty value to always write the codes, for example when another program interprets them later.
 * bpm 2.x when installed with bpm (`bpm=>=2.0.0 <3.0.0` in `bpm.ini`). bpm 1.x installs ansi 3.0.1. Download and bpkg installs do not need bpm.
 
 
@@ -84,6 +84,8 @@ Files
 
 Upgrading
 =========
+
+From 4.0.0 to 4.1.0 nothing needs to change. New: `--hyperlink=URL`, `--cursor-shape[=N]`, `ansi::hyperlink` and `ansi::cursorShape`. See the [changelog](CHANGELOG.md) for the fixes.
 
 From 3.x to 4.0.0:
 
@@ -164,6 +166,7 @@ The short version of these options comes from the command they are implementing.
 * `--restore-cursor` - Restores the cursor position.
 * `--hide-cursor` - The cursor is shown again at the end unless you use `--no-restore`.
 * `--show-cursor`
+* `--cursor-shape[=N]` - 0 or nothing = the terminal's default, 1 = blinking block, 2 = steady block, 3 = blinking underline, 4 = steady underline, 5 = blinking bar, 6 = steady bar.
 
 
 ### Text (Attributes)
@@ -246,6 +249,7 @@ These send a query to the terminal, which answers as though someone typed someth
 * `--color-codes` - Show all of the 256 color codes.
 * `--icon=NAME` - Set the icon.
 * `--title=TITLE` - Set the title of the terminal.
+* `--hyperlink=URL` - Make the text a link to `URL` ([OSC 8]; terminals without support show the plain text). The link ends after the text unless you use `--no-restore`.
 * `--no-restore` - Do not issue reset codes when changing colors and saving the cursor. For example, if you use `--green` then the text will automatically be reset to the default color when the command terminates. With `--no-restore` set, the text will stay green and subsequent commands that output will keep writing in green until something else changes the terminal.
 * `-n`, `--no-newline` - Do not add a newline at the end.
 * `--bell` - Add the terminal's bell sequence to the output.
@@ -311,6 +315,7 @@ The variables `ANSI_ESC`, `ANSI_CSI` (ESC `[`), `ANSI_OSC` (ESC `]`) and `ANSI_S
 * `ansi::restoreCursor` - Restores the cursor position.
 * `ansi::hideCursor` - Makes the cursor invisible.
 * `ansi::showCursor` - Restores the normal cursor to the screen.
+* `ansi::cursorShape` - Sets the cursor shape. Takes an optional argument: the number listed for `--cursor-shape`.
 
 
 ### Text (Attributes)
@@ -375,7 +380,7 @@ Reset with `ansi::resetBackground`. To preview the colors, use `ansi::colorTable
 
 These send a query to the terminal and read its answer from stdin, which must be the terminal. They fail (return 1) when the terminal does not answer within 1 second.
 
-* `ansi::report QUERY PREFIX SUFFIX [VARIABLE]` - Helper to query the terminal. Sends `QUERY` after `ANSI_CSI` (Bash's `read` writes it to stderr, and only when stdin is a terminal), reads an answer that starts with `PREFIX` and ends with `SUFFIX`, and stores what is between them in `VARIABLE`. Without `VARIABLE` the answer goes into `ANSI_REPORT`. `VARIABLE` must be a plain variable name (`[a-zA-Z_][a-zA-Z0-9_]*`); anything else returns 1 without querying the terminal. Returns 1 when the answer does not start with `PREFIX` or does not arrive in time.
+* `ansi::report QUERY PREFIX SUFFIX [VARIABLE]` - Helper to query the terminal. Sends `QUERY` after `ANSI_CSI` (Bash's `read` writes it to stderr, and only when stdin is a terminal), reads an answer that starts with `PREFIX` and ends with `SUFFIX`, and stores what is between them in `VARIABLE`. Without `VARIABLE` the answer goes into `ANSI_REPORT`. `VARIABLE` must be a plain variable name (`[a-zA-Z_][a-zA-Z0-9_]*`) that does not start with `ansiReport_` (the function's own locals); anything else returns 1 without querying the terminal. Returns 1 when the answer does not start with `PREFIX` or does not arrive in time.
 
         if ansi::report 6n "$ANSI_CSI" R position; then
             echo "Row;column: $position"
@@ -396,11 +401,16 @@ The `ansi::report*` functions write their result to stdout and also leave the ra
 ### Miscellaneous
 
 * `ansi` - Acts identically to the `ansi` command, without starting a new process.
-* `ansi::isAnsiSupported` - Returns true (0) when ANSI is supported: when `ANSI_FORCE_SUPPORT` is set, when `tput colors` reports 8 or more colors, or, without `tput`, when the terminal answers a device attributes query.
+* `ansi::isAnsiSupported` - Returns true (0) when ANSI is supported: when `ANSI_FORCE_SUPPORT` is set, when `tput colors` reports 8 or more colors, or, without `tput` and when stdin is a terminal, when the terminal answers a device attributes query.
 * `ansi::colorTable` - Show a table of the standard colors and text attributes.
 * `ansi::colorCodes` - Show all of the 256 color codes.
 * `ansi::icon` - Set the icon. Takes an optional argument of the icon to set.
 * `ansi::title` - Set the title of the terminal. Takes an optional argument of the title to set.
+* `ansi::hyperlink [URL [PARAMETERS]]` - Starts a hyperlink ([OSC 8]); the text written after it links to `URL`. Without a URL it ends the link. `PARAMETERS` is optional, such as `id=menu`.
+
+        ansi::hyperlink "https://github.com/fidian/ansi"
+        printf 'ansi on GitHub'
+        ansi::hyperlink
 * `ansi::bell` - Send the bell character to the terminal. The terminal may beep, ding, or produce no sound.
 * `ansi::reset` - Reset all colors, clear the screen, show the cursor, restore the primary font and move to 1,1.
 * `ansi::showHelp` - Shows the help for the `ansi` command.
@@ -434,3 +444,4 @@ This project is licensed under the MIT license with two additional clauses: the 
 [bpkg]: https://github.com/bpkg/bpkg
 [bpm]: https://github.com/bpm-rocks/bpm
 [sourced]: https://github.com/bpm-rocks/sourced
+[OSC 8]: https://gist.github.com/egmontkob/eb114294efbcd5adb1944c9f3cb5feda

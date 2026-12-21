@@ -34,6 +34,11 @@ unittest::case::no-arguments-writes-a-newline() {
     expectOutput $'\n' ansi
 }
 
+unittest::case::words-are-joined-with-a-space-when-IFS-is-unset() {
+    unset IFS
+    expectOutput $'a b\n' ansi a b
+}
+
 unittest::case::no-newline() {
     expectOutput "text" ansi -n text || return 1
     expectOutput "text" ansi --no-newline text
@@ -132,6 +137,17 @@ unittest::case::reset-options() {
     expectOutput "${e}[0m${e}[10m${e}[2J${e}[1;1H${e}[?25h" ansi -n --reset
 }
 
+unittest::case::hyperlink() {
+    expectOutput "${e}]8;;https://example.com$e\\link${e}]8;;$e\\" ansi -n --hyperlink=https://example.com link || return 1
+    expectOutput "${e}]8;;https://example.com$e\\link" ansi -n --no-restore --hyperlink=https://example.com link || return 1
+    expectOutput "${e}[1m${e}]8;;x$e\\y${e}]8;;$e\\${e}[22m" ansi -n --bold --hyperlink=x y
+}
+
+unittest::case::cursor-shape() {
+    expectOutput "${e}[5 q" ansi -n --cursor-shape=5 || return 1
+    expectOutput "${e}[ q" ansi -n --cursor-shape
+}
+
 unittest::case::title-icon-and-bell() {
     expectOutput "${e}]2;My title$e\\" ansi -n "--title=My title" || return 1
     expectOutput "${e}]1;$e\\" ansi -n --icon || return 1
@@ -144,7 +160,11 @@ unittest::case::help() {
     output=$(ansi --help) || return 1
     [[ "$output" == *"Usage"* && "$output" == *"--report-position"* ]] || return 1
     output=$(ansi -h --red x) || return 1
-    [[ "$output" == "Generate ANSI escape codes"* ]]
+    [[ "$output" == "Generate ANSI escape codes"* ]] || return 1
+
+    # No commands are needed.
+    output=$(PATH="" ansi --help) || return 1
+    [[ "$output" == *"--reset "*"reset the font." ]]
 }
 
 unittest::case::color-table-and-codes() {
@@ -185,7 +205,9 @@ unittest::case::unsupported-terminal-writes-plain-text() {
     PATH="$testDir/bin:$PATH"
     hash -r
     expectOutput $'text\n' ansi --bold --red --position=1,1 text || return 1
-    expectOutput $'ANSI is not supported in this terminal.\n' ansi --color-table
+    expectOutput $'ANSI is not supported in this terminal.\n' ansi --color-table || return 1
+    expectOutput $'text\n' ansi --reset text || return 1
+    expectOutput $'\alink\n' ansi --bell --hyperlink=x link
 }
 
 unittest::case::unsupported-terminal-report-fails() {

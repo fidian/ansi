@@ -48,6 +48,33 @@ unittest::case::report-sets-a-variable-named-like-its-locals() {
     [[ "$report" == "7;8" ]]
 }
 
+# These were the names of the locals of ansi::report before 4.1.0, and the
+# answer used to be lost in them.
+unittest::case::report-sets-variables-named-like-old-locals() {
+    local ansiBuff ansiChar ansiReport ansiTarget name
+
+    for name in ansiBuff ansiChar ansiReport ansiTarget; do
+        ansi::report 6n "${e}[" R "$name" <<< "${e}[1;2R" || return 1
+    done
+
+    [[ "$ansiBuff/$ansiChar/$ansiReport/$ansiTarget" == "1;2/1;2/1;2/1;2" ]]
+}
+
+unittest::case::report-rejects-the-names-of-its-locals() {
+    local result
+
+    result=0
+    ansi::report 6n "${e}[" R ansiReport_answer <<< "${e}[1;2R" || result=$?
+    [[ "$result" == 1 ]]
+}
+
+unittest::case::report-with-the-suffix-inside-the-answer() {
+    local title
+
+    ansi::report 21t "${e}]l" "$e\\" title <<< "${e}]la\\b${e}c\\$e\\" || return 1
+    [[ "$title" == "a\\b${e}c\\" ]]
+}
+
 unittest::case::report-with-a-multi-character-suffix() {
     local title
 
@@ -140,14 +167,50 @@ unittest::case::isAnsiSupported-tput-without-colors() {
     [[ "$result" == 1 ]]
 }
 
-# Without tput, the terminal is asked for its device attributes.
-unittest::case::isAnsiSupported-terminal-answers() {
+# Without tput, the terminal is asked for its device attributes, but only
+# when stdin is a terminal. Other input is the caller's and is left alone.
+unittest::case::isAnsiSupported-does-not-read-input-that-is-not-a-terminal() {
+    local output
+
     unset ANSI_FORCE_SUPPORT
     # No commands at all, so there is no tput.
     # shellcheck disable=SC2123
     PATH="$testDir/no-such-folder"
     hash -r
-    ansi::isAnsiSupported <<< "${e}[?62;22c"
+    output=$(
+        {
+            ansi::isAnsiSupported && echo supported
+            read -r line
+            printf 'left: %s' "$line"
+        } <<< "${e}[?62;22c"
+    )
+    [[ "$output" == "left: ${e}[?62;22c" ]]
+}
+
+unittest::case::isAnsiSupported-tput-with-unusable-output() {
+    local answer n result
+
+    unset ANSI_FORCE_SUPPORT
+    n=0
+
+    # The last one would run a command if [[ ]] evaluated it.
+    # shellcheck disable=SC2016
+    for answer in "" -1 abc 'x[$(echo > "$testDir/ran")]'; do
+        n=$((n + 1))
+        mkdir "$testDir/bin$n" || return 1
+        printf '#!/bin/sh\nprintf "%%s\\n" '"'%s'"'\n' "$answer" > "$testDir/bin$n/tput" || return 1
+        chmod 755 "$testDir/bin$n/tput" || return 1
+    done
+
+    for n in 1 2 3 4; do
+        PATH="$testDir/bin$n"
+        hash -r
+        result=0
+        ansi::isAnsiSupported < /dev/null || result=$?
+        [[ "$result" == 1 ]] || return 1
+    done
+
+    [[ ! -e "$testDir/ran" ]]
 }
 
 unittest::case::isAnsiSupported-terminal-does-not-answer() {

@@ -2,6 +2,18 @@ Changelog
 =========
 
 
+4.1.0 - 2026-12-21
+------------------
+
+* Added `--hyperlink=URL` and `ansi::hyperlink` (OSC 8 links), and `--cursor-shape[=N]` and `ansi::cursorShape` (DECSCUSR).
+* `ansi --reset TEXT` writes the text and newline when the terminal does not support ANSI; it wrote nothing.
+* Words are joined like `"$*"`: with a space when `IFS` is unset (they were joined with nothing).
+* `ansi::report` reads the answer with one `read`, so echo stays off for the whole answer, and accepts any variable name except its own `ansiReport_*` locals (the answer was lost when the name matched a local).
+* `ansi::isAnsiSupported` asks the terminal (when there is no `tput`) only when stdin is a terminal, so it no longer eats piped input or waits a second; it no longer changes `ANSI_REPORT`, hides `tput` errors, and only compares a numeric `tput colors`.
+* `ansi --help` works without `PATH`; the help lists `--cht` and `--cbt` and fixes the `--cup` syntax.
+* Smaller and faster to load: the option parser is a table and the color table needs no subshells (bundled file 43160 to 35788 bytes).
+
+
 4.0.0 - 2026-12-21
 ------------------
 
