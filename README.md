@@ -463,7 +463,7 @@ Change `libansi` or `src/ansi`, never the built `ansi` file, then run `bpm run b
 License
 =======
 
-This project is licensed under the MIT license with two additional clauses: the names of the copyright holders may not be used in advertising or to promote the sale or use of the software without prior written permission, and end-user documentation of a redistribution must include the acknowledgment "This product includes software developed by contributors" (or it may appear in the software itself). See [LICENSE.md](LICENSE.md) for the full text.
+This project is licensed under the [MIT License](LICENSE.md).
 
 
 [bpkg]: https://github.com/bpkg/bpkg

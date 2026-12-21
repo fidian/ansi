@@ -3,8 +3,7 @@
 # ANSI code generator: the `ansi` command
 #
 # © Copyright 2015 Tyler Akins
-# Licensed under the MIT license with additional non-advertising and
-# acknowledgment clauses. See LICENSE.md.
+# Licensed under the MIT license. See LICENSE.md.
 # See https://github.com/fidian/ansi
 #
 # This is the entry file of the command. The `ansi` file at the top of the
