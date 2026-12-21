@@ -9,6 +9,10 @@
 #
 # This file only defines functions and ANSI_* variables; loading it runs
 # nothing. The `ansi` command is built from src/ansi with `bpm run build`.
+#
+# Codes are written with ansi::output (colors: ansi::outputColor), so
+# ansi::get can capture them. Locals of ansi::* functions are named
+# ansiWord_*, which ansi::get refuses as targets.
 
 ANSI_ESC=$'\033'
 ANSI_CSI="${ANSI_ESC}["
@@ -16,216 +20,219 @@ ANSI_OSC="${ANSI_ESC}]"
 ANSI_ST="${ANSI_ESC}\\"
 ANSI_REPORT="" # The return value from ansi::report
 
+ansi::alternateScreen() {
+    ansi::output '%s?1049h' "$ANSI_CSI"
+}
+
 ansi::backward() {
-    printf '%s%sD' "$ANSI_CSI" "${1-}"
+    ansi::output '%s%sD' "$ANSI_CSI" "${1-}"
 }
 
 ansi::bell() {
-    printf "%s" $'\007'
+    ansi::output "%s" $'\007'
 }
 
 ansi::black() {
-    printf '%s30m' "$ANSI_CSI"
+    ansi::outputColor '%s30m' "$ANSI_CSI"
 }
 
 ansi::blackIntense() {
-    printf '%s90m' "$ANSI_CSI"
+    ansi::outputColor '%s90m' "$ANSI_CSI"
 }
 
 ansi::blink() {
-    printf '%s5m' "$ANSI_CSI"
+    ansi::output '%s5m' "$ANSI_CSI"
 }
 
 ansi::blue() {
-    printf '%s34m' "$ANSI_CSI"
+    ansi::outputColor '%s34m' "$ANSI_CSI"
 }
 
 ansi::blueIntense() {
-    printf '%s94m' "$ANSI_CSI"
+    ansi::outputColor '%s94m' "$ANSI_CSI"
 }
 
 ansi::bgBlack() {
-    printf '%s40m' "$ANSI_CSI"
+    ansi::outputColor '%s40m' "$ANSI_CSI"
 }
 
 ansi::bgBlackIntense() {
-    printf '%s100m' "$ANSI_CSI"
+    ansi::outputColor '%s100m' "$ANSI_CSI"
 }
 
 ansi::bgBlue() {
-    printf '%s44m' "$ANSI_CSI"
+    ansi::outputColor '%s44m' "$ANSI_CSI"
 }
 
 ansi::bgBlueIntense() {
-    printf '%s104m' "$ANSI_CSI"
+    ansi::outputColor '%s104m' "$ANSI_CSI"
 }
 
 ansi::bgColor() {
-    printf '%s48;5;%sm' "$ANSI_CSI" "$1"
+    ansi::outputColor '%s48;5;%sm' "$ANSI_CSI" "$1"
 }
 
 ansi::bgCyan() {
-    printf '%s46m' "$ANSI_CSI"
+    ansi::outputColor '%s46m' "$ANSI_CSI"
 }
 
 ansi::bgCyanIntense() {
-    printf '%s106m' "$ANSI_CSI"
+    ansi::outputColor '%s106m' "$ANSI_CSI"
 }
 
 ansi::bgGreen() {
-    printf '%s42m' "$ANSI_CSI"
+    ansi::outputColor '%s42m' "$ANSI_CSI"
 }
 
 ansi::bgGreenIntense() {
-    printf '%s102m' "$ANSI_CSI"
+    ansi::outputColor '%s102m' "$ANSI_CSI"
 }
 
 ansi::bgMagenta() {
-    printf '%s45m' "$ANSI_CSI"
+    ansi::outputColor '%s45m' "$ANSI_CSI"
 }
 
 ansi::bgMagentaIntense() {
-    printf '%s105m' "$ANSI_CSI"
+    ansi::outputColor '%s105m' "$ANSI_CSI"
 }
 
 ansi::bgRed() {
-    printf '%s41m' "$ANSI_CSI"
+    ansi::outputColor '%s41m' "$ANSI_CSI"
 }
 
 ansi::bgRgb() {
-    printf '%s48;2;%s;%s;%sm' "$ANSI_CSI" "$1" "$2" "$3"
+    ansi::outputColor '%s48;2;%s;%s;%sm' "$ANSI_CSI" "$1" "$2" "$3"
 }
 
 ansi::bgRedIntense() {
-    printf '%s101m' "$ANSI_CSI"
+    ansi::outputColor '%s101m' "$ANSI_CSI"
 }
 
 ansi::bgWhite() {
-    printf '%s47m' "$ANSI_CSI"
+    ansi::outputColor '%s47m' "$ANSI_CSI"
 }
 
 ansi::bgWhiteIntense() {
-    printf '%s107m' "$ANSI_CSI"
+    ansi::outputColor '%s107m' "$ANSI_CSI"
 }
 
 ansi::bgYellow() {
-    printf '%s43m' "$ANSI_CSI"
+    ansi::outputColor '%s43m' "$ANSI_CSI"
 }
 
 ansi::bgYellowIntense() {
-    printf '%s103m' "$ANSI_CSI"
+    ansi::outputColor '%s103m' "$ANSI_CSI"
 }
 
 ansi::bold() {
-    printf '%s1m' "$ANSI_CSI"
+    ansi::output '%s1m' "$ANSI_CSI"
 }
 
 ansi::color() {
-    printf '%s38;5;%sm' "$ANSI_CSI" "$1"
+    ansi::outputColor '%s38;5;%sm' "$ANSI_CSI" "$1"
 }
 
 ansi::colorCodes() {
-    local code i j
+    local ansiCodes_code ansiCodes_i ansiCodes_j
 
-    printf 'Standard: '
+    ansi::output 'Standard: '
     ansi::bold
     ansi::white
 
-    for code in 0 1 2 3 4 5 6 7; do
-        if [[ "$code" == 7 ]]; then
+    for ansiCodes_code in 0 1 2 3 4 5 6 7; do
+        if [[ "$ansiCodes_code" == 7 ]]; then
             ansi::black
         fi
-        ansi::colorCodePatch "$code"
+        ansi::colorCodePatch "$ansiCodes_code"
     done
 
     ansi::resetForeground
     ansi::normal
-    printf '\nIntense:  '
+    ansi::output '\nIntense:  '
     ansi::white
 
-    for code in 8 9 10 11 12 13 14 15; do
-        if [[ "$code" == 9 ]]; then
+    for ansiCodes_code in 8 9 10 11 12 13 14 15; do
+        if [[ "$ansiCodes_code" == 9 ]]; then
             ansi::black
         fi
-        ansi::colorCodePatch "$code"
+        ansi::colorCodePatch "$ansiCodes_code"
     done
 
     ansi::resetForeground
-    printf '\n\n'
+    ansi::output '\n\n'
 
     # for i in 16 22 28 34 40 46; do
-    for i in 16 22 28; do
-        for j in $i $((i+36)) $((i+72)) $((i+108)) $((i+144)) $((i+180)); do
+    for ansiCodes_i in 16 22 28; do
+        for ansiCodes_j in $ansiCodes_i $((ansiCodes_i+36)) $((ansiCodes_i+72)) $((ansiCodes_i+108)) $((ansiCodes_i+144)) $((ansiCodes_i+180)); do
             ansi::white
             ansi::bold
 
-            for code in $j $((j+1)) $((j+2)) $((j+3)) $((j+4)) $((j+5)); do
-                ansi::colorCodePatch "$code"
+            for ansiCodes_code in $ansiCodes_j $((ansiCodes_j+1)) $((ansiCodes_j+2)) $((ansiCodes_j+3)) $((ansiCodes_j+4)) $((ansiCodes_j+5)); do
+                ansi::colorCodePatch "$ansiCodes_code"
             done
 
             ansi::normal
             ansi::resetForeground
-            printf '    '
+            ansi::output '    '
             ansi::black
 
-            for code in $((j+18)) $((j+19)) $((j+20)) $((j+21)) $((j+22)) $((j+23)); do
-                ansi::colorCodePatch "$code"
+            for ansiCodes_code in $((ansiCodes_j+18)) $((ansiCodes_j+19)) $((ansiCodes_j+20)) $((ansiCodes_j+21)) $((ansiCodes_j+22)) $((ansiCodes_j+23)); do
+                ansi::colorCodePatch "$ansiCodes_code"
             done
 
             ansi::resetForeground
-            printf '\n'
+            ansi::output '\n'
         done
 
-        printf '\n'
+        ansi::output '\n'
     done
 
-    printf 'Grays:    '
+    ansi::output 'Grays:    '
     ansi::bold
     ansi::white
 
-    for code in 232 233 234 235 236 237 238 239 240 241 242 243; do
-        ansi::colorCodePatch "$code"
+    for ansiCodes_code in 232 233 234 235 236 237 238 239 240 241 242 243; do
+        ansi::colorCodePatch "$ansiCodes_code"
     done
 
     ansi::resetForeground
     ansi::normal
-    printf '\n          '
+    ansi::output '\n          '
     ansi::black
 
-    for code in 244 245 246 247 248 249 250 251 252 253 254 255; do
-        ansi::colorCodePatch "$code"
+    for ansiCodes_code in 244 245 246 247 248 249 250 251 252 253 254 255; do
+        ansi::colorCodePatch "$ansiCodes_code"
     done
 
     ansi::resetForeground
-    printf '\n'
+    ansi::output '\n'
 }
 
 ansi::colorCodePatch() {
     ansi::bgColor "$1"
-    printf ' %3s ' "$1"
+    ansi::output ' %3s ' "$1"
     ansi::resetBackground
 }
 
 ansi::colorTable() {
-    local colorLabel counter fnbLower fnbUpper functionName IFS resetFunction
+    local ansiTable_colorLabel ansiTable_counter ansiTable_fnbLower ansiTable_fnbUpper ansiTable_functionName ansiTable_resetFunction
 
     # Faint, normal and bold samples.
-    printf -v fnbLower '%s2mf%s22mn%s1mb%s22m' "$ANSI_CSI" "$ANSI_CSI" "$ANSI_CSI" "$ANSI_CSI"
-    printf -v fnbUpper '%s2mF%s22mN%s1mB%s22m' "$ANSI_CSI" "$ANSI_CSI" "$ANSI_CSI" "$ANSI_CSI"
-    IFS=$' \n'
-    counter=
+    printf -v ansiTable_fnbLower '%s2mf%s22mn%s1mb%s22m' "$ANSI_CSI" "$ANSI_CSI" "$ANSI_CSI" "$ANSI_CSI"
+    printf -v ansiTable_fnbUpper '%s2mF%s22mN%s1mB%s22m' "$ANSI_CSI" "$ANSI_CSI" "$ANSI_CSI" "$ANSI_CSI"
+    ansiTable_counter=
 
-    while read -r colorLabel functionName resetFunction; do
-        printf -- '--%s ' "$colorLabel"
-        $functionName
-        printf 'Sample'
-        $resetFunction
+    while IFS=$' \n' read -r ansiTable_colorLabel ansiTable_functionName ansiTable_resetFunction; do
+        ansi::output '--%s ' "$ansiTable_colorLabel"
+        "$ansiTable_functionName"
+        ansi::output 'Sample'
+        "$ansiTable_resetFunction"
 
-        if [[ "$counter" == "x" ]]; then
-            counter=
-            printf '\n'
+        if [[ "$ansiTable_counter" == "x" ]]; then
+            ansiTable_counter=
+            ansi::output '\n'
         else
-            counter=x
+            ansiTable_counter=x
             ansi::column 40
         fi
     done <<END
@@ -250,140 +257,157 @@ ideogram-left-double ansi::ideogramLeftDouble ansi::resetIdeogram
 ideogram-stress ansi::ideogramStress ansi::resetIdeogram
 END
 
-    if [[ -n "$counter" ]]; then
-        printf '\n'
+    if [[ -n "$ansiTable_counter" ]]; then
+        ansi::output '\n'
     fi
-    printf '\n'
-    printf '            black   red   green  yellow  blue  magenta cyan  white\n'
-    ansi::colorTableLine "(none)" "ansi::resetBackground" "$fnbLower" "$fnbUpper"
-    ansi::colorTableLine "bg-black" "ansi::bgBlack" "$fnbLower" "$fnbUpper"
-    ansi::colorTableLine "+ intense" "ansi::bgBlackIntense" "$fnbLower" "$fnbUpper"
-    ansi::colorTableLine "bg-red" "ansi::bgRed" "$fnbLower" "$fnbUpper"
-    ansi::colorTableLine "+ intense" "ansi::bgRedIntense" "$fnbLower" "$fnbUpper"
-    ansi::colorTableLine "bg-green" "ansi::bgGreen" "$fnbLower" "$fnbUpper"
-    ansi::colorTableLine "+ intense" "ansi::bgGreenIntense" "$fnbLower" "$fnbUpper"
-    ansi::colorTableLine "bg-yellow" "ansi::bgYellow" "$fnbLower" "$fnbUpper"
-    ansi::colorTableLine "+ intense" "ansi::bgYellowIntense" "$fnbLower" "$fnbUpper"
-    ansi::colorTableLine "bg-blue" "ansi::bgBlue" "$fnbLower" "$fnbUpper"
-    ansi::colorTableLine "+ intense" "ansi::bgBlueIntense" "$fnbLower" "$fnbUpper"
-    ansi::colorTableLine "bg-magenta" "ansi::bgMagenta" "$fnbLower" "$fnbUpper"
-    ansi::colorTableLine "+ intense" "ansi::bgMagentaIntense" "$fnbLower" "$fnbUpper"
-    ansi::colorTableLine "bg-cyan" "ansi::bgCyan" "$fnbLower" "$fnbUpper"
-    ansi::colorTableLine "+ intense" "ansi::bgCyanIntense" "$fnbLower" "$fnbUpper"
-    ansi::colorTableLine "bg-white" "ansi::bgWhite" "$fnbLower" "$fnbUpper"
-    ansi::colorTableLine "+ intense" "ansi::bgWhiteIntense" "$fnbLower" "$fnbUpper"
+    ansi::output '\n'
+    ansi::output '            black   red   green  yellow  blue  magenta cyan  white\n'
+    ansi::colorTableLine "(none)" "ansi::resetBackground" "$ansiTable_fnbLower" "$ansiTable_fnbUpper"
+    ansi::colorTableLine "bg-black" "ansi::bgBlack" "$ansiTable_fnbLower" "$ansiTable_fnbUpper"
+    ansi::colorTableLine "+ intense" "ansi::bgBlackIntense" "$ansiTable_fnbLower" "$ansiTable_fnbUpper"
+    ansi::colorTableLine "bg-red" "ansi::bgRed" "$ansiTable_fnbLower" "$ansiTable_fnbUpper"
+    ansi::colorTableLine "+ intense" "ansi::bgRedIntense" "$ansiTable_fnbLower" "$ansiTable_fnbUpper"
+    ansi::colorTableLine "bg-green" "ansi::bgGreen" "$ansiTable_fnbLower" "$ansiTable_fnbUpper"
+    ansi::colorTableLine "+ intense" "ansi::bgGreenIntense" "$ansiTable_fnbLower" "$ansiTable_fnbUpper"
+    ansi::colorTableLine "bg-yellow" "ansi::bgYellow" "$ansiTable_fnbLower" "$ansiTable_fnbUpper"
+    ansi::colorTableLine "+ intense" "ansi::bgYellowIntense" "$ansiTable_fnbLower" "$ansiTable_fnbUpper"
+    ansi::colorTableLine "bg-blue" "ansi::bgBlue" "$ansiTable_fnbLower" "$ansiTable_fnbUpper"
+    ansi::colorTableLine "+ intense" "ansi::bgBlueIntense" "$ansiTable_fnbLower" "$ansiTable_fnbUpper"
+    ansi::colorTableLine "bg-magenta" "ansi::bgMagenta" "$ansiTable_fnbLower" "$ansiTable_fnbUpper"
+    ansi::colorTableLine "+ intense" "ansi::bgMagentaIntense" "$ansiTable_fnbLower" "$ansiTable_fnbUpper"
+    ansi::colorTableLine "bg-cyan" "ansi::bgCyan" "$ansiTable_fnbLower" "$ansiTable_fnbUpper"
+    ansi::colorTableLine "+ intense" "ansi::bgCyanIntense" "$ansiTable_fnbLower" "$ansiTable_fnbUpper"
+    ansi::colorTableLine "bg-white" "ansi::bgWhite" "$ansiTable_fnbLower" "$ansiTable_fnbUpper"
+    ansi::colorTableLine "+ intense" "ansi::bgWhiteIntense" "$ansiTable_fnbLower" "$ansiTable_fnbUpper"
 
-    printf '\n'
-    printf 'Legend:\n'
-    printf '    Normal color:  f = faint, n = normal, b = bold.\n'
-    printf '    Intense color:  F = faint, N = normal, B = bold.\n'
+    ansi::output '\n'
+    ansi::output 'Legend:\n'
+    ansi::output '    Normal color:  f = faint, n = normal, b = bold.\n'
+    ansi::output '    Intense color:  F = faint, N = normal, B = bold.\n'
 }
 
 ansi::colorTableLine() {
-    local fn
+    local ansiTableLine_fn
 
-    printf '%-12s' "$1"
-    for fn in ansi::black ansi::red ansi::green ansi::yellow ansi::blue ansi::magenta ansi::cyan ansi::white; do
-        $2
-        ${fn}
-        printf '%s' "$3"
-        ${fn}Intense
-        printf '%s' "$4"
+    ansi::output '%-12s' "$1"
+    for ansiTableLine_fn in ansi::black ansi::red ansi::green ansi::yellow ansi::blue ansi::magenta ansi::cyan ansi::white; do
+        "$2"
+        "$ansiTableLine_fn"
+        ansi::output '%s' "$3"
+        "${ansiTableLine_fn}Intense"
+        ansi::output '%s' "$4"
         ansi::resetForeground
         ansi::resetBackground
 
-        if [[ "$fn" != "ansi::white" ]]; then
-            printf ' '
+        if [[ "$ansiTableLine_fn" != "ansi::white" ]]; then
+            ansi::output ' '
         fi
     done
-    printf '\n'
+    ansi::output '\n'
 }
 
 ansi::column() {
-    printf '%s%sG' "$ANSI_CSI" "${1-}"
+    ansi::output '%s%sG' "$ANSI_CSI" "${1-}"
 }
 
 ansi::columnRelative() {
-    printf '%s%sa' "$ANSI_CSI" "${1-}"
+    ansi::output '%s%sa' "$ANSI_CSI" "${1-}"
 }
 
 # Sets the cursor shape (DECSCUSR). 0 or empty = the terminal's default,
 # 1 = blinking block, 2 = steady block, 3 = blinking underline,
 # 4 = steady underline, 5 = blinking bar, 6 = steady bar.
 ansi::cursorShape() {
-    printf '%s%s q' "$ANSI_CSI" "${1-}"
+    ansi::output '%s%s q' "$ANSI_CSI" "${1-}"
 }
 
 ansi::cyan() {
-    printf '%s36m' "$ANSI_CSI"
+    ansi::outputColor '%s36m' "$ANSI_CSI"
 }
 
 ansi::cyanIntense() {
-    printf '%s96m' "$ANSI_CSI"
+    ansi::outputColor '%s96m' "$ANSI_CSI"
 }
 
 ansi::deleteChars() {
-    printf '%s%sP' "$ANSI_CSI" "${1-}"
+    ansi::output '%s%sP' "$ANSI_CSI" "${1-}"
 }
 
 ansi::deleteLines() {
-    printf '%s%sM' "$ANSI_CSI" "${1-}"
+    ansi::output '%s%sM' "$ANSI_CSI" "${1-}"
 }
 
 ansi::doubleUnderline() {
-    printf '%s21m' "$ANSI_CSI"
+    ansi::output '%s21m' "$ANSI_CSI"
 }
 
 ansi::down() {
-    printf '%s%sB' "$ANSI_CSI" "${1-}"
+    ansi::output '%s%sB' "$ANSI_CSI" "${1-}"
 }
 
 ansi::encircle() {
-    printf '%s52m' "$ANSI_CSI"
+    ansi::output '%s52m' "$ANSI_CSI"
 }
 
 ansi::eraseDisplay() {
-    printf '%s%sJ' "$ANSI_CSI" "${1-}"
+    ansi::output '%s%sJ' "$ANSI_CSI" "${1-}"
 }
 
 ansi::eraseChars() {
-    printf '%s%sX' "$ANSI_CSI" "${1-}"
+    ansi::output '%s%sX' "$ANSI_CSI" "${1-}"
 }
 
 ansi::eraseLine() {
-    printf '%s%sK' "$ANSI_CSI" "${1-}"
+    ansi::output '%s%sK' "$ANSI_CSI" "${1-}"
 }
 
 ansi::faint() {
-    printf '%s2m' "$ANSI_CSI"
+    ansi::output '%s2m' "$ANSI_CSI"
 }
 
 ansi::font() {
-    printf '%s1%sm' "$ANSI_CSI" "${1-0}"
+    ansi::output '%s1%sm' "$ANSI_CSI" "${1-0}"
 }
 
 ansi::forward() {
-    printf '%s%sC' "$ANSI_CSI" "${1-}"
+    ansi::output '%s%sC' "$ANSI_CSI" "${1-}"
 }
 
 ansi::fraktur() {
-    printf '%s20m' "$ANSI_CSI"
+    ansi::output '%s20m' "$ANSI_CSI"
 }
 
 ansi::frame() {
-    printf '%s51m' "$ANSI_CSI"
+    ansi::output '%s51m' "$ANSI_CSI"
 }
 
 ansi::green() {
-    printf '%s32m' "$ANSI_CSI"
+    ansi::outputColor '%s32m' "$ANSI_CSI"
 }
 
 ansi::greenIntense() {
-    printf '%s92m' "$ANSI_CSI"
+    ansi::outputColor '%s92m' "$ANSI_CSI"
+}
+
+# ansi::get VAR FUNC [ARGS...]: runs ansi::FUNC and stores its output in
+# VAR without a subshell. ansi::output appends to the variable named by the
+# local ansiGet_target, so nested calls work. Returns 1 for a bad VAR (see
+# the README) or FUNC, else FUNC's status.
+ansi::get() {
+    local ansiGet_target
+
+    if [[ ! "${1-}" =~ ^[a-zA-Z_][a-zA-Z0-9_]*$ || "$1" == ansi[A-Z]*_* || "${2-}" != ansi::* ]] || ! declare -F "$2" > /dev/null; then
+        return 1
+    fi
+
+    ansiGet_target=$1
+    printf -v "$1" '%s' ""
+    shift
+    "$@"
 }
 
 ansi::hideCursor() {
-    printf '%s?25l' "$ANSI_CSI"
+    ansi::output '%s?25l' "$ANSI_CSI"
 }
 
 # Starts a hyperlink (OSC 8); text written after it links to the URL.
@@ -393,47 +417,47 @@ ansi::hideCursor() {
 # $2 - Parameters, such as "id=menu", to join separate pieces of text into
 #      one link. Optional.
 ansi::hyperlink() {
-    printf '%s8;%s;%s%s' "$ANSI_OSC" "${2-}" "${1-}" "$ANSI_ST"
+    ansi::output '%s8;%s;%s%s' "$ANSI_OSC" "${2-}" "${1-}" "$ANSI_ST"
 }
 
 ansi::ideogramLeft() {
-    printf '%s62m' "$ANSI_CSI"
+    ansi::output '%s62m' "$ANSI_CSI"
 }
 
 ansi::ideogramLeftDouble() {
-    printf '%s63m' "$ANSI_CSI"
+    ansi::output '%s63m' "$ANSI_CSI"
 }
 
 ansi::ideogramRight() {
-    printf '%s60m' "$ANSI_CSI"
+    ansi::output '%s60m' "$ANSI_CSI"
 }
 
 ansi::ideogramRightDouble() {
-    printf '%s61m' "$ANSI_CSI"
+    ansi::output '%s61m' "$ANSI_CSI"
 }
 
 ansi::ideogramStress() {
-    printf '%s64m' "$ANSI_CSI"
+    ansi::output '%s64m' "$ANSI_CSI"
 }
 
 ansi::insertChars() {
-    printf '%s%s@' "$ANSI_CSI" "${1-}"
+    ansi::output '%s%s@' "$ANSI_CSI" "${1-}"
 }
 
 ansi::insertLines() {
-    printf '%s%sL' "$ANSI_CSI" "${1-}"
+    ansi::output '%s%sL' "$ANSI_CSI" "${1-}"
 }
 
 ansi::inverse() {
-    printf '%s7m' "$ANSI_CSI"
+    ansi::output '%s7m' "$ANSI_CSI"
 }
 
 ansi::invisible() {
-    printf '%s8m' "$ANSI_CSI"
+    ansi::output '%s8m' "$ANSI_CSI"
 }
 
 ansi::isAnsiSupported() {
-    local answer
+    local ansiSupported_answer
 
     # Optionally override detection logic
     # to support post processors that interpret color codes _after_ output is generated.
@@ -443,139 +467,161 @@ ansi::isAnsiSupported() {
     fi
 
     if hash tput &> /dev/null; then
-        answer=$(tput colors 2> /dev/null)
+        ansiSupported_answer=$(tput colors 2> /dev/null)
 
         # Only digits are compared, because [[ ]] would evaluate anything
         # else as an arithmetic expression.
-        case "$answer" in
+        case "$ansiSupported_answer" in
             "" | *[!0-9]*)
                 return 1
                 ;;
         esac
 
-        [[ "$answer" -ge 8 ]]
+        [[ "$ansiSupported_answer" -ge 8 ]]
 
         return
     fi
 
-    # Without tput, ask the terminal. It can only answer when stdin is the
-    # terminal; reading anything else would eat the caller's input.
+    # Without tput, ask the terminal, only when stdin is one (as before).
     [[ -t 0 ]] || return 1
 
     # CSI c (CSI 0 c) is Primary Device Attributes.
     # Response = CSI ? 6 [234] ; 2 2 c
     # The "22" means ANSI color, but terminals don't need to send that back.
     # If we get anything back, let's assume it works.
-    ansi::report c "$ANSI_CSI?" c answer || return 1
-    [[ -n "$answer" ]]
+    ansi::report c "$ANSI_CSI?" c ansiSupported_answer || return 1
+    [[ -n "$ansiSupported_answer" ]]
+}
+
+ansi::isColorSupported() {
+    [[ -z "${NO_COLOR-}" ]] && ansi::isAnsiSupported
 }
 
 ansi::italic() {
-    printf '%s3m' "$ANSI_CSI"
+    ansi::output '%s3m' "$ANSI_CSI"
 }
 
 ansi::line() {
-    printf '%s%sd' "$ANSI_CSI" "${1-}"
+    ansi::output '%s%sd' "$ANSI_CSI" "${1-}"
 }
 
 ansi::lineRelative() {
-    printf '%s%se' "$ANSI_CSI" "${1-}"
+    ansi::output '%s%se' "$ANSI_CSI" "${1-}"
 }
 
 ansi::magenta() {
-    printf '%s35m' "$ANSI_CSI"
+    ansi::outputColor '%s35m' "$ANSI_CSI"
 }
 
 ansi::magentaIntense() {
-    printf '%s95m' "$ANSI_CSI"
+    ansi::outputColor '%s95m' "$ANSI_CSI"
 }
 
 ansi::nextLine() {
-    printf '%s%sE' "$ANSI_CSI" "${1-}"
+    ansi::output '%s%sE' "$ANSI_CSI" "${1-}"
 }
 
 ansi::noBlink() {
-    printf '%s25m' "$ANSI_CSI"
+    ansi::output '%s25m' "$ANSI_CSI"
 }
 
 ansi::noBorder() {
-    printf '%s54m' "$ANSI_CSI"
+    ansi::output '%s54m' "$ANSI_CSI"
 }
 
 ansi::noInverse() {
-    printf '%s27m' "$ANSI_CSI"
+    ansi::output '%s27m' "$ANSI_CSI"
 }
 
 ansi::normal() {
-    printf '%s22m' "$ANSI_CSI"
+    ansi::output '%s22m' "$ANSI_CSI"
 }
 
 ansi::noOverline() {
-    printf '%s55m' "$ANSI_CSI"
+    ansi::output '%s55m' "$ANSI_CSI"
 }
 
 ansi::noStrike() {
-    printf '%s29m' "$ANSI_CSI"
+    ansi::output '%s29m' "$ANSI_CSI"
 }
 
 ansi::noUnderline() {
-    printf '%s24m' "$ANSI_CSI"
+    ansi::output '%s24m' "$ANSI_CSI"
+}
+
+ansi::normalScreen() {
+    ansi::output '%s?1049l' "$ANSI_CSI"
+}
+
+# printf FORMAT ARGS to stdout or, inside ansi::get, to its variable.
+ansi::output() {
+    if [[ -z "${ansiGet_target-}" ]]; then
+        # shellcheck disable=SC2059
+        printf -- "$@"
+    else
+        # shellcheck disable=SC2059
+        printf -v "$ansiGet_target" "%s$1" "${!ansiGet_target}" "${@:2}"
+    fi
+}
+
+# ansi::output, unless NO_COLOR is not empty (https://no-color.org).
+ansi::outputColor() {
+    [[ -n "${NO_COLOR-}" ]] || ansi::output "$@"
 }
 
 ansi::overline() {
-    printf '%s53m' "$ANSI_CSI"
+    ansi::output '%s53m' "$ANSI_CSI"
 }
 
 ansi::plain() {
-    printf '%s23m' "$ANSI_CSI"
+    ansi::output '%s23m' "$ANSI_CSI"
 }
 
 ansi::position() {
-    local position="${1-}"
-    printf '%s%sH' "$ANSI_CSI" "${position/,/;}"
+    local ansiPosition_value="${1-}"
+    ansi::output '%s%sH' "$ANSI_CSI" "${ansiPosition_value/,/;}"
 }
 
 ansi::previousLine() {
-    printf '%s%sF' "$ANSI_CSI" "${1-}"
+    ansi::output '%s%sF' "$ANSI_CSI" "${1-}"
 }
 
 ansi::rapidBlink() {
-    printf '%s6m' "$ANSI_CSI"
+    ansi::output '%s6m' "$ANSI_CSI"
 }
 
 ansi::red() {
-    printf '%s31m' "$ANSI_CSI"
+    ansi::outputColor '%s31m' "$ANSI_CSI"
 }
 
 ansi::redIntense() {
-    printf '%s91m' "$ANSI_CSI"
+    ansi::outputColor '%s91m' "$ANSI_CSI"
 }
 
 ansi::repeat() {
-    printf '%s%sb' "$ANSI_CSI" "${1-}"
+    ansi::output '%s%sb' "$ANSI_CSI" "${1-}"
 }
 
-# Queries the terminal and reads its answer from stdin.
+# Queries the terminal and reads its answer.
 #
 # $1 - The query, sent after CSI (for example "6n").
 # $2 - The prefix the answer must start with.
-# $3 - The suffix that ends the answer.
+# $3 - The suffix that ends the answer. For ANSI_ST, BEL works too.
 # $4 - Variable that receives the answer, without the prefix and suffix.
 #      Optional; defaults to ANSI_REPORT. Must match [a-zA-Z_][a-zA-Z0-9_]*
 #      and must not start with "ansiReport_", the prefix of the locals here.
 #
-# The query is the prompt of `read`, so Bash only writes it (to stderr) when
-# stdin is a terminal.
+# The query (the prompt of `read`) and the answer go through ANSI_TTY
+# (default /dev/tty); with no terminal this fails at once. One `read -s`
+# reads up to the last character of the suffix, so echo stays off, and it
+# puts the terminal back when interrupted. As `read -d` takes one character,
+# for ANSI_ST a status query (CSI 5n) follows and its answer (CSI 0n) ends
+# the reading, which also fails fast when the query is ignored.
 #
-# The answer is read up to the last character of the suffix with one `read`,
-# so echo stays off for the whole answer. `read -s` puts the terminal back
-# when it returns, including when it is interrupted.
-#
-# Returns 0 on success. Returns 1 when the variable name is invalid, when the
-# answer does not start with the prefix, or when the terminal does not answer
+# Returns 1 for an invalid name, no terminal, a wrong answer, or no answer
 # within 1 second.
 ansi::report() {
-    local ansiReport_answer ansiReport_end ansiReport_last ansiReport_more ansiReport_target
+    local ansiReport_answer ansiReport_end ansiReport_last ansiReport_more ansiReport_query ansiReport_suffix ansiReport_target ansiReport_tty
 
     ansiReport_target=${4-ANSI_REPORT}
 
@@ -583,20 +629,49 @@ ansi::report() {
         return 1
     fi
 
+    ansiReport_query=$ANSI_CSI$1
+    ansiReport_suffix=$3
+
+    if [[ "$ansiReport_suffix" == "$ANSI_ST" ]]; then
+        ansiReport_query=${ansiReport_query}${ANSI_CSI}5n
+        ansiReport_suffix=${ANSI_CSI}0n
+    fi
+
     # "-d" with a character other than newline also turns off line editing,
     # so the answer is not waiting for an Enter key.
-    ansiReport_last=${3:${#3}-1}
-    ansiReport_end=${3%?}
-    IFS= read -p "$ANSI_CSI$1" -r -s -t 1 -d "$ansiReport_last" ansiReport_answer || return 1
+    ansiReport_last=${ansiReport_suffix:${#ansiReport_suffix}-1}
+    ansiReport_end=${ansiReport_suffix%?}
+    ansiReport_tty=${ANSI_TTY:-/dev/tty}
 
-    # With a longer suffix (ST is ESC \), the last character can also be
-    # part of the answer. Keep reading until the whole suffix arrived.
-    while [[ "$ansiReport_answer" != *"$ansiReport_end" ]]; do
-        IFS= read -r -s -t 1 -d "$ansiReport_last" ansiReport_more || return 1
-        ansiReport_answer=$ansiReport_answer$ansiReport_last$ansiReport_more
-    done
+    # The outer braces hide errors opening the terminal.
+    # shellcheck disable=SC2094
+    { {
+        IFS= read -p "$ansiReport_query" -r -s -t 1 -d "$ansiReport_last" ansiReport_answer || return 1
+
+        # The last character can be part of the answer too.
+        while [[ "$ansiReport_answer" != *"$ansiReport_end" ]]; do
+            IFS= read -r -s -t 1 -d "$ansiReport_last" ansiReport_more || return 1
+            ansiReport_answer=$ansiReport_answer$ansiReport_last$ansiReport_more
+        done
+    } < "$ansiReport_tty" 2>> "$ansiReport_tty"; } 2> /dev/null || return 1
 
     ansiReport_answer=${ansiReport_answer%"$ansiReport_end"}
+
+    if [[ "$3" == "$ANSI_ST" ]]; then
+        case "$ansiReport_answer" in
+            *"$ANSI_ST")
+                ansiReport_answer=${ansiReport_answer%"$ANSI_ST"}
+                ;;
+
+            *$'\a')
+                ansiReport_answer=${ansiReport_answer%$'\a'}
+                ;;
+
+            *)
+                return 1
+                ;;
+        esac
+    fi
 
     if [[ "$ansiReport_answer" != "$2"* ]]; then
         return 1
@@ -607,52 +682,52 @@ ansi::report() {
 
 ansi::reportPosition() {
     ansi::report 6n "$ANSI_CSI" R || return 1
-    printf '%s\n' "${ANSI_REPORT//;/,}"
+    ansi::output '%s\n' "${ANSI_REPORT//;/,}"
 }
 
 ansi::reportIcon() {
     ansi::report 20t "${ANSI_OSC}L" "$ANSI_ST" || return 1
-    printf '%s\n' "${ANSI_REPORT//;/,}"
+    ansi::output '%s\n' "${ANSI_REPORT//;/,}"
 }
 
 ansi::reportScreenChars() {
     ansi::report 19t "${ANSI_CSI}9;" t || return 1
-    printf '%s\n' "${ANSI_REPORT//;/,}"
+    ansi::output '%s\n' "${ANSI_REPORT//;/,}"
 }
 
 ansi::reportTitle() {
     ansi::report 21t "${ANSI_OSC}l" "$ANSI_ST" || return 1
-    printf '%s\n' "${ANSI_REPORT//;/,}"
+    ansi::output '%s\n' "${ANSI_REPORT//;/,}"
 }
 
 ansi::reportWindowChars() {
     ansi::report 18t "${ANSI_CSI}8;" t || return 1
-    printf '%s\n' "${ANSI_REPORT//;/,}"
+    ansi::output '%s\n' "${ANSI_REPORT//;/,}"
 }
 
 ansi::reportWindowPixels() {
     ansi::report 14t "${ANSI_CSI}4;" t || return 1
-    printf '%s\n' "${ANSI_REPORT//;/,}"
+    ansi::output '%s\n' "${ANSI_REPORT//;/,}"
 }
 
 ansi::reportWindowPosition() {
     ansi::report 13t "${ANSI_CSI}3;" t || return 1
-    printf '%s\n' "${ANSI_REPORT//;/,}"
+    ansi::output '%s\n' "${ANSI_REPORT//;/,}"
 }
 
 ansi::reportWindowState() {
     ansi::report 11t "$ANSI_CSI" t || return 1
     case "$ANSI_REPORT" in
         1)
-            printf 'open\n'
+            ansi::output 'open\n'
             ;;
 
         2)
-            printf 'iconified\n'
+            ansi::output 'iconified\n'
             ;;
 
         *)
-            printf 'unknown (%s)\n' "$ANSI_REPORT"
+            ansi::output 'unknown (%s)\n' "$ANSI_REPORT"
             ;;
     esac
 }
@@ -666,66 +741,70 @@ ansi::reset() {
 }
 
 ansi::resetAttributes() {
-    printf '%s22;23;24;25;27;28;29;54;55m' "$ANSI_CSI"
+    ansi::output '%s22;23;24;25;27;28;29;54;55m' "$ANSI_CSI"
 }
 
 ansi::resetBackground() {
-    printf '%s49m' "$ANSI_CSI"
+    ansi::outputColor '%s49m' "$ANSI_CSI"
 }
 
 ansi::resetColor() {
-    printf '%s0m' "$ANSI_CSI"
+    ansi::output '%s0m' "$ANSI_CSI"
 }
 
 ansi::resetFont() {
-    printf '%s10m' "$ANSI_CSI"
+    ansi::output '%s10m' "$ANSI_CSI"
 }
 
 ansi::resetForeground() {
-    printf '%s39m' "$ANSI_CSI"
+    ansi::outputColor '%s39m' "$ANSI_CSI"
+}
+
+ansi::resetUnderlineColor() {
+    ansi::outputColor '%s59m' "$ANSI_CSI"
 }
 
 ansi::resetIdeogram() {
-    printf '%s65m' "$ANSI_CSI"
+    ansi::output '%s65m' "$ANSI_CSI"
 }
 
 ansi::restoreCursor() {
-    printf '%su' "$ANSI_CSI"
+    ansi::output '%su' "$ANSI_CSI"
 }
 
 ansi::rgb() {
-    printf '%s38;2;%s;%s;%sm' "$ANSI_CSI" "$1" "$2" "$3"
+    ansi::outputColor '%s38;2;%s;%s;%sm' "$ANSI_CSI" "$1" "$2" "$3"
 }
 
 ansi::saveCursor() {
-    printf '%ss' "$ANSI_CSI"
+    ansi::output '%ss' "$ANSI_CSI"
 }
 
 ansi::scrollDown() {
-    printf '%s%sT' "$ANSI_CSI" "${1-}"
+    ansi::output '%s%sT' "$ANSI_CSI" "${1-}"
 }
 
 ansi::scrollUp() {
-    printf '%s%sS' "$ANSI_CSI" "${1-}"
+    ansi::output '%s%sS' "$ANSI_CSI" "${1-}"
 }
 
 ansi::icon() {
-    printf '%s1;%s%s' "$ANSI_OSC" "${1-}" "$ANSI_ST"
+    ansi::output '%s1;%s%s' "$ANSI_OSC" "${1-}" "$ANSI_ST"
 }
 
 ansi::title() {
-    printf '%s2;%s%s' "$ANSI_OSC" "${1-}" "$ANSI_ST"
+    ansi::output '%s2;%s%s' "$ANSI_OSC" "${1-}" "$ANSI_ST"
 }
 
 ansi::showCursor() {
-    printf '%s?25h' "$ANSI_CSI"
+    ansi::output '%s?25h' "$ANSI_CSI"
 }
 
 ansi::showHelp() {
-    local help
+    local ansiHelp_help
 
-    # read instead of cat, so the help works without PATH.
-    IFS= read -r -d '' help <<'EOF' || :
+    # read instead of cat, so the ansiHelp_help works without PATH.
+    IFS= read -r -d '' ansiHelp_help <<'EOF' || :
 Generate ANSI escape codes
 
 Please keep in mind that your terminal must support the code in order for you
@@ -743,6 +822,9 @@ Optional parameters are surrounded in brackets and use reasonable defaults.
 For instance, using --down will move the cursor down one line and --down=10
 moves the cursor down 10 lines.
 
+When NO_COLOR is set and not empty, colors are not written (or reset);
+other codes still are.
+
 Display Manipulation
     --insert-chars[=N], --insert-char[=N], --ich[=N]
                              Insert blanks at cursor, shifting the line right.
@@ -758,6 +840,8 @@ Display Manipulation
     --scroll-down[=N], --sd[=N]
     --erase-chars[=N], --erase-char[=N], --ech[=N]
     --repeat[=N], --rep[=N]  Repeat preceding character N times.
+    --alternate-screen       Switch to the alternate screen.
+    --normal-screen          Switch back to the normal screen.
 
 Cursor:
     --up[=N], --cuu[=N]
@@ -772,6 +856,9 @@ Cursor:
                              Move forward N tab stops.
     --tab-backward[=N], --cbt[=N]
                              Move backward N tab stops.
+    --tab-set                Set a tab stop at the cursor.
+    --tab-clear              Clear the tab stop at the cursor.
+    --tab-clear-all          Clear all tab stops.
     --column-relative[=N], --hpr[=N]
     --line[=N], --vpa[=N]
     --line-relative[=N], --vpr[=N]
@@ -791,6 +878,8 @@ Text:
         --bold, --faint, --normal
         --italic, --fraktur, --plain
         --underline, --double-underline, --no-underline
+        --underline-style=STYLE (none, single, double, curly, dotted, dashed)
+        --underline-color=CODE, --underline-rgb=R,G,B
         --blink, --rapid-blink, --no-blink
         --inverse, --no-inverse
         --invisible, --visible
@@ -815,11 +904,14 @@ Text:
         --reset-attrib       Removes bold, italics, etc.
         --reset-foreground   Sets foreground to default color.
         --reset-background   Sets background to default color.
+        --reset-underline-color
+                             Sets underline color to default.
         --reset-color        Resets attributes, foreground, background.
         --reset-font         Switches back to the primary font.
 
 Report:
-    ** NOTE:  These require reading from stdin.  Results are sent to stdout.
+    ** NOTE:  These query the terminal through /dev/tty.  Results are sent
+    ** to stdout.
     ** If no response from terminal in 1 second, these commands fail.
     --report-position        ROW,COL
     --report-window-state    "open" or "iconified"
@@ -847,47 +939,80 @@ Miscellaneous:
     --reset                  Reset colors, clear screen, show cursor, move
                              cursor to (1,1), and reset the font.
 EOF
-    printf '%s' "$help"
+    ansi::output '%s' "$ansiHelp_help"
 }
 
 ansi::strike() {
-    printf '%s9m' "$ANSI_CSI"
+    ansi::output '%s9m' "$ANSI_CSI"
 }
 
 ansi::tabBackward() {
-    printf '%s%sZ' "$ANSI_CSI" "${1-}"
+    ansi::output '%s%sZ' "$ANSI_CSI" "${1-}"
+}
+
+ansi::tabClear() {
+    ansi::output '%s0g' "$ANSI_CSI"
+}
+
+ansi::tabClearAll() {
+    ansi::output '%s3g' "$ANSI_CSI"
 }
 
 ansi::tabForward() {
-    printf '%s%sI' "$ANSI_CSI" "${1-}"
+    ansi::output '%s%sI' "$ANSI_CSI" "${1-}"
+}
+
+ansi::tabSet() {
+    ansi::output '%sH' "$ANSI_ESC"
 }
 
 ansi::underline() {
-    printf '%s4m' "$ANSI_CSI"
+    ansi::output '%s4m' "$ANSI_CSI"
+}
+
+ansi::underlineColor() {
+    ansi::outputColor '%s58;5;%sm' "$ANSI_CSI" "$1"
+}
+
+ansi::underlineRgb() {
+    ansi::outputColor '%s58;2;%s;%s;%sm' "$ANSI_CSI" "$1" "$2" "$3"
+}
+
+# none, single, double, curly, dotted or dashed; returns 1 for others.
+ansi::underlineStyle() {
+    case "${1-}" in
+        none) ansi::output '%s4:0m' "$ANSI_CSI" ;;
+        single) ansi::output '%s4:1m' "$ANSI_CSI" ;;
+        double) ansi::output '%s4:2m' "$ANSI_CSI" ;;
+        curly) ansi::output '%s4:3m' "$ANSI_CSI" ;;
+        dotted) ansi::output '%s4:4m' "$ANSI_CSI" ;;
+        dashed) ansi::output '%s4:5m' "$ANSI_CSI" ;;
+        *) return 1 ;;
+    esac
 }
 
 ansi::up() {
-    printf '%s%sA' "$ANSI_CSI" "${1-}"
+    ansi::output '%s%sA' "$ANSI_CSI" "${1-}"
 }
 
 ansi::visible() {
-    printf '%s28m' "$ANSI_CSI"
+    ansi::output '%s28m' "$ANSI_CSI"
 }
 
 ansi::white() {
-    printf '%s37m' "$ANSI_CSI"
+    ansi::outputColor '%s37m' "$ANSI_CSI"
 }
 
 ansi::whiteIntense() {
-    printf '%s97m' "$ANSI_CSI"
+    ansi::outputColor '%s97m' "$ANSI_CSI"
 }
 
 ansi::yellow() {
-    printf '%s33m' "$ANSI_CSI"
+    ansi::outputColor '%s33m' "$ANSI_CSI"
 }
 
 ansi::yellowIntense() {
-    printf '%s93m' "$ANSI_CSI"
+    ansi::outputColor '%s93m' "$ANSI_CSI"
 }
 
 # The `ansi` command. Options are applied in order; the first argument that
@@ -899,7 +1024,7 @@ ansi::yellowIntense() {
 # it, and the ones that do treat an empty value as no value.
 ansi() {
     local addNewline b fn g r report restoreCursorPosition restoreCursorVisibility restoreLink restoreText supported triggerRestore undo value
-    local m10 m22 m23 m24 m25 m27 m28 m29 m39 m49 m54 m55 m65
+    local m10 m22 m23 m24 m25 m27 m28 m29 m39 m49 m54 m55 m59 m65
 
     addNewline=true
     m10=
@@ -914,6 +1039,7 @@ ansi() {
     m49=
     m54=
     m55=
+    m59=
     m65=
     restoreCursorPosition=false
     restoreCursorVisibility=false
@@ -967,6 +1093,9 @@ ansi() {
             --position | --position=* | --cup | --cup=*) fn=ansi::position ;;
             --tab-forward | --tab-forward=* | --cht | --cht=*) fn=ansi::tabForward ;;
             --tab-backward | --tab-backward=* | --cbt | --cbt=*) fn=ansi::tabBackward ;;
+            --tab-set) fn=ansi::tabSet ;;
+            --tab-clear) fn=ansi::tabClear ;;
+            --tab-clear-all) fn=ansi::tabClearAll ;;
             --column-relative | --column-relative=* | --hpr | --hpr=*) fn=ansi::columnRelative ;;
             --line | --line=* | --vpa | --vpa=*) fn=ansi::line ;;
             --line-relative | --line-relative=* | --vpr | --vpr=*) fn=ansi::lineRelative ;;
@@ -991,6 +1120,8 @@ ansi() {
             --fraktur) fn=ansi::fraktur undo=23 ;;
             --underline) fn=ansi::underline undo=24 ;;
             --double-underline) fn=ansi::doubleUnderline undo=24 ;;
+            --underline-style=none | --underline-style=single | --underline-style=double | --underline-style=curly | --underline-style=dotted | --underline-style=dashed) fn=ansi::underlineStyle undo=24 ;;
+            --underline-color=*) fn=ansi::underlineColor undo=59 ;;
             --blink) fn=ansi::blink undo=25 ;;
             --rapid-blink) fn=ansi::rapidBlink undo=25 ;;
             --inverse) fn=ansi::inverse undo=27 ;;
@@ -1058,11 +1189,13 @@ ansi() {
             # R,G,B: the value is split into three arguments below.
             --rgb=*,*,*) fn=ansi::rgb undo=39 ;;
             --bg-rgb=*,*,*) fn=ansi::bgRgb undo=49 ;;
+            --underline-rgb=*,*,*) fn=ansi::underlineRgb undo=59 ;;
 
             # Reset
             --reset-attrib) fn=ansi::resetAttributes ;;
             --reset-foreground) fn=ansi::resetForeground ;;
             --reset-background) fn=ansi::resetBackground ;;
+            --reset-underline-color) fn=ansi::resetUnderlineColor ;;
             --reset-color) fn=ansi::resetColor ;;
             --reset-font) fn=ansi::resetFont ;;
             --reset) fn=ansi::reset ;;
@@ -1081,6 +1214,8 @@ ansi() {
             --color-codes | --color-table)
                 if ! $supported; then
                     echo "ANSI is not supported in this terminal."
+                elif [[ -n "${NO_COLOR-}" ]]; then
+                    echo "Colors are turned off because NO_COLOR is set."
                 elif [[ "$1" == --color-codes ]]; then
                     ansi::colorCodes
                 else
@@ -1092,6 +1227,9 @@ ansi() {
 
             --icon | --icon=*) fn=ansi::icon ;;
             --title | --title=*) fn=ansi::title ;;
+
+            --alternate-screen) fn=ansi::alternateScreen ;;
+            --normal-screen) fn=ansi::normalScreen ;;
 
             --hyperlink | --hyperlink=*)
                 fn=ansi::hyperlink
@@ -1119,14 +1257,15 @@ ansi() {
             "$report" || return
         fi
 
-        if [[ -n "$undo" ]]; then
+        # With NO_COLOR, colors are not written, so they are not reset.
+        if [[ -n "$undo" && ( -z "${NO_COLOR-}" || "$undo" != [345]9 ) ]]; then
             restoreText=true
             printf -v "m$undo" '%s;' "$undo"
         fi
 
         if [[ -n "$fn" ]] && $supported; then
             case "$fn" in
-                ansi::rgb | ansi::bgRgb)
+                ansi::rgb | ansi::bgRgb | ansi::underlineRgb)
                     r=${value%%,*}
                     g=${value#*,}
                     g=${g%,*}
@@ -1157,7 +1296,7 @@ ansi() {
         fi
 
         if $restoreText; then
-            value="$m10$m22$m23$m24$m25$m27$m28$m29$m39$m49$m54$m55$m65"
+            value="$m10$m22$m23$m24$m25$m27$m28$m29$m39$m49$m54$m55$m59$m65"
             printf '%s%sm' "$ANSI_CSI" "${value%;}"
         fi
     fi

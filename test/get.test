@@ -1,0 +1,168 @@
+#!/usr/bin/env bash
+
+# ansi::get: captures what an ansi::* function writes, without a subshell.
+
+# bpm is found on PATH at runtime, so ShellCheck can not follow it.
+# shellcheck disable=SC1091
+. bpm
+bpm::include unittest
+unittest::run
+
+# shellcheck source=test/helpers.sh
+. ./helpers.sh
+# shellcheck source=libansi
+. ../libansi
+
+e=$'\033'
+
+# Plain assignments: `declare` here would make locals (see unittest README).
+unittest::setup() {
+    testDir=$(mktemp -d) || return 1
+}
+
+unittest::teardown() {
+    rm -rf "${testDir:?}"
+}
+
+# Arguments for the functions that need them; the rest get none.
+argumentsFor() {
+    case "$1" in
+        ansi::rgb | ansi::bgRgb | ansi::underlineRgb) args=(1 2 3) ;;
+        ansi::color | ansi::bgColor | ansi::underlineColor | ansi::colorCodePatch) args=(202) ;;
+        ansi::underlineStyle) args=(curly) ;;
+        ansi::position) args=("3,4") ;;
+        ansi::hyperlink) args=(https://example.com id=1) ;;
+        ansi::title | ansi::icon) args=("a title") ;;
+        ansi::colorTableLine) args=(x ansi::bgRed f n) ;;
+        ansi::output) args=('%s-%s' a b) ;;
+        ansi::outputColor) args=('%s' color) ;;
+        ansi::up | ansi::down | ansi::font | ansi::eraseDisplay | ansi::cursorShape) args=(2) ;;
+        *) args=() ;;
+    esac
+}
+
+# Every function that writes something: the same bytes as $( ), with
+# trailing newlines.
+unittest::case::same-bytes-as-a-subshell-for-every-function() {
+    local args captured expected fn
+
+    printf '%s' "${e}[12;34R" > "$testDir/tty" || return 1
+    export ANSI_TTY=$testDir/tty
+
+    for fn in $(compgen -A function ansi::); do
+        case "$fn" in
+            # These return a status or answer a query (the report functions
+            # are checked below), they do not write a code.
+            ansi::get | ansi::isAnsiSupported | ansi::isColorSupported | ansi::report | ansi::report[A-Z]*)
+                continue
+                ;;
+        esac
+
+        argumentsFor "$fn"
+        expected=$("$fn" ${args[@]+"${args[@]}"}; printf x)
+        expected=${expected%x}
+        captured=unchanged
+        ansi::get captured "$fn" ${args[@]+"${args[@]}"} || return 1
+
+        if [[ "$captured" != "$expected" ]]; then
+            printf '%s: expected %q, got %q\n' "$fn" "$expected" "$captured" >&2
+
+            return 1
+        fi
+    done
+
+    ansi::get captured ansi::reportPosition || return 1
+    [[ "$captured" == $'12,34\n' ]]
+}
+
+unittest::case::no-subshell() {
+    local captured
+
+    # A change made by the function stays, so it ran in this shell.
+    # shellcheck disable=SC2329
+    ansi::testMarker() {
+        marker=changed
+        ansi::output '%s' "$1"
+    }
+
+    marker=unchanged
+    ansi::get captured ansi::testMarker "${BASHPID-}" || return 1
+    unset -f ansi::testMarker
+    [[ "$marker" == changed && "$captured" == "${BASHPID-}" ]]
+}
+
+unittest::case::nested-and-repeated() {
+    local inner outer
+
+    # shellcheck disable=SC2329
+    ansi::testNested() {
+        ansi::get inner ansi::red
+        ansi::output '[%s]' "$inner"
+        ansi::bold
+    }
+
+    ansi::get outer ansi::testNested || return 1
+    unset -f ansi::testNested
+    [[ "$inner" == "${e}[31m" && "$outer" == "[${e}[31m]${e}[1m" ]] || return 1
+    ansi::get outer ansi::green || return 1
+    [[ "$outer" == "${e}[32m" ]] || return 1
+
+    # Not inside ansi::get any more: written to stdout again.
+    expectOutput "${e}[1m" ansi::bold
+}
+
+unittest::case::writes-to-a-local-of-the-caller() {
+    local code
+
+    ansi::get code ansi::position 3,4 || return 1
+    [[ "$code" == "${e}[3;4H" ]]
+}
+
+unittest::case::keeps-the-status() {
+    local result style
+
+    result=0
+    ansi::get style ansi::underlineStyle wavy || result=$?
+    [[ "$result" == 1 && -z "$style" ]]
+}
+
+unittest::case::NO_COLOR-gives-an-empty-value() {
+    local red
+
+    red=x
+    NO_COLOR=1 ansi::get red ansi::red || return 1
+    [[ -z "$red" ]]
+}
+
+unittest::case::rejects-bad-names() {
+    local name result
+
+    # The last name would run a command if it were used as a variable name.
+    # shellcheck disable=SC2016
+    for name in "" 1abc a-b "a b" ansiGet_target ansiReport_answer ansiTable_counter 'x[$(touch "$testDir/ran")]'; do
+        result=0
+        ansi::get "$name" ansi::red > /dev/null || result=$?
+        [[ "$result" == 1 ]] || return 1
+    done
+
+    [[ ! -e "$testDir/ran" ]]
+}
+
+unittest::case::rejects-functions-that-are-not-ansi() {
+    local fn result value
+
+    for fn in "" ansi echo ansi::noSuchFunction 'ansi::red; touch x'; do
+        result=0
+        value=unchanged
+        ansi::get value "$fn" > /dev/null || result=$?
+        [[ "$result" == 1 && "$value" == unchanged ]] || return 1
+    done
+}
+
+unittest::case::accepts-names-like-ansi-without-the-local-pattern() {
+    local ansi_red ansiRed
+
+    ansi::get ansi_red ansi::red || return 1
+    ansi::get ansiRed ansi::red || return 1
+    [[ "$ansi_red" == "${e}[31m" && "$ansiRed" == "${e}[31m" ]]
+}

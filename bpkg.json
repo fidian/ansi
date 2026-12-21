@@ -1,6 +1,6 @@
 {
   "name": "ansi",
-  "version": "4.1.0",
+  "version": "4.2.0",
   "description": "Add colors, control the cursor, manipulate the screen using ANSI escape codes.",
   "repo": "fidian/ansi",
   "license": "SEE LICENSE IN LICENSE.md",

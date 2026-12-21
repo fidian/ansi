@@ -2,6 +2,17 @@ Changelog
 =========
 
 
+4.2.0 - 2026-12-21
+------------------
+
+* `NO_COLOR` (https://no-color.org): when set and not empty, colors and the codes that only reset them are not written; other codes are. New `ansi::isColorSupported`.
+* Reports write the query to and read the answer from `/dev/tty` (or `ANSI_TTY`), so they work with stdin, stdout and stderr redirected, and fail at once without a controlling terminal.
+* `--report-title`, `--report-icon` and `ansi::report` with an ST suffix also accept answers ending with BEL, and fail fast when the terminal ignores the query.
+* `ansi::get VAR FUNC [ARGS...]` stores a function's output in a variable without a subshell.
+* Underline colors and styles: `--underline-color=N`, `--underline-rgb=R,G,B`, `--reset-underline-color`, `--underline-style=STYLE` and `ansi::underlineColor`, `ansi::underlineRgb`, `ansi::resetUnderlineColor`, `ansi::underlineStyle`.
+* Alternate screen: `--alternate-screen`, `--normal-screen`, `ansi::alternateScreen`, `ansi::normalScreen`.
+* Tab stops: `--tab-set`, `--tab-clear`, `--tab-clear-all`, `ansi::tabSet`, `ansi::tabClear`, `ansi::tabClearAll`.
+
 4.1.0 - 2026-12-21
 ------------------
 

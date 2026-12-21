@@ -1,0 +1,100 @@
+#!/usr/bin/env bash
+# Code in single quotes is run by another shell, so it must not expand here.
+# shellcheck disable=SC2016
+
+# Reports through a real (pseudo) terminal: fake-terminal.py answers the
+# queries. stdin is a pipe and stderr goes to /dev/null, so the query and
+# the answer must go through /dev/tty. Needs python3; without it the cases
+# say so on stderr and pass.
+
+# bpm is found on PATH at runtime, so ShellCheck can not follow it.
+# shellcheck disable=SC1091
+. bpm
+bpm::include unittest
+unittest::run
+
+# Plain assignments: `declare` here would make locals (see unittest README).
+unittest::setup() {
+    testDir=$(mktemp -d) || return 1
+}
+
+unittest::teardown() {
+    rm -rf "${testDir:?}"
+}
+
+# Runs the reports in a shell on a fake terminal.
+#
+# $1 - Mode for fake-terminal.py.
+#
+# Writes what the terminal saw, then what the shell wrote.
+runReports() {
+    python3 -I ./fake-terminal.py "$1" "$BASH" -c '
+        . ../libansi
+        export ANSI_FORCE_SUPPORT=1
+        echo piped | {
+            ansi::reportPosition
+            ansi::reportTitle
+            ansi::reportIcon
+            ansi -n --report-position
+            ../ansi -n --report-title
+            read -r line
+            echo "stdin: $line"
+        } 2> /dev/null > "$1"
+        echo "status: $?" >> "$1"
+    ' _ "$testDir/out" || return 1
+    cat "$testDir/out"
+}
+
+hasPython() {
+    if ! hash python3 2> /dev/null; then
+        echo "tty.test: no python3, skipped" >&2
+
+        return 1
+    fi
+}
+
+unittest::case::reports-with-answers-ending-in-ST() {
+    local output
+
+    hasPython || return 0
+    output=$(runReports st) || return 1
+    [[ "$output" == $'echo=on\nicanon=on\n12,34\nMy Title\nIcon\n12,34\nMy Title\nstdin: piped\nstatus: 0' ]]
+}
+
+unittest::case::reports-with-answers-ending-in-BEL() {
+    local output
+
+    hasPython || return 0
+    output=$(runReports bel) || return 1
+    [[ "$output" == $'echo=on\nicanon=on\n12,34\nMy Title\nIcon\n12,34\nMy Title\nstdin: piped\nstatus: 0' ]]
+}
+
+# Ctrl-C while waiting for the answer stops the shell; the terminal is put
+# back (echo and line editing on).
+unittest::case::interrupt-restores-the-terminal() {
+    local output
+
+    hasPython || return 0
+    output=$(runReports interrupt) || return 1
+    [[ "$output" == $'echo=on\nicanon=on' ]]
+}
+
+# Without a controlling terminal (setsid, cron), /dev/tty can not be opened
+# and reports fail at once.
+unittest::case::no-controlling-terminal() {
+    local output
+
+    if { : < /dev/tty; } 2> /dev/null; then
+        if ! hash setsid 2> /dev/null; then
+            echo "tty.test: no setsid, skipped" >&2
+
+            return 0
+        fi
+
+        output=$(setsid -w "$BASH" -c '. ../libansi; TIMEFORMAT=%R; { time ansi::reportPosition; } 2>&1; echo "status: $?"' < /dev/null 2>&1)
+    else
+        output=$("$BASH" -c '. ../libansi; TIMEFORMAT=%R; { time ansi::reportPosition; } 2>&1; echo "status: $?"' < /dev/null 2>&1)
+    fi
+
+    [[ "$output" == 0.[0-4]*$'\nstatus: 1' && "${output%%$'\n'*}" != *[!0-9.]* ]]
+}

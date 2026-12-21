@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 
-# ansi::report, the report functions and ansi::isAnsiSupported. A real
-# terminal is not needed: the terminal's answer is given on stdin. Bash only
-# writes the query when stdin is a terminal, so it is not checked here.
+# ansi::report, the report functions, ansi::isAnsiSupported and
+# ansi::isColorSupported. A real terminal is not needed: ANSI_TTY points at
+# a file with the terminal's answer. Bash only writes the query when the
+# terminal is one, so it is not checked here; tty.test uses a real one.
 
 # bpm is found on PATH at runtime, so ShellCheck can not follow it.
 # shellcheck disable=SC1091
@@ -25,9 +26,19 @@ unittest::teardown() {
     rm -rf "${testDir:?}"
 }
 
+# Runs a command with ANSI_TTY set to a file holding the terminal's answer.
+#
+# $1   - The answer.
+# $2-@ - Command to run.
+withAnswer() {
+    printf '%s' "$1" > "$testDir/tty" || return 1
+    shift
+    ANSI_TTY=$testDir/tty "$@"
+}
+
 unittest::case::report-sets-ANSI_REPORT() {
     ANSI_REPORT=""
-    ansi::report 6n "${e}[" R <<< "${e}[12;34R" || return 1
+    withAnswer "${e}[12;34R" ansi::report 6n "${e}[" R || return 1
     [[ "$ANSI_REPORT" == "12;34" ]]
 }
 
@@ -36,7 +47,7 @@ unittest::case::report-sets-the-named-variable() {
 
     ANSI_REPORT=unchanged
     position=""
-    ansi::report 6n "${e}[" R position <<< "${e}[5;6R" || return 1
+    withAnswer "${e}[5;6R" ansi::report 6n "${e}[" R position || return 1
     [[ "$position" == "5;6" && "$ANSI_REPORT" == unchanged ]]
 }
 
@@ -44,7 +55,7 @@ unittest::case::report-sets-a-variable-named-like-its-locals() {
     local report
 
     report=""
-    ansi::report 6n "${e}[" R report <<< "${e}[7;8R" || return 1
+    withAnswer "${e}[7;8R" ansi::report 6n "${e}[" R report || return 1
     [[ "$report" == "7;8" ]]
 }
 
@@ -54,7 +65,7 @@ unittest::case::report-sets-variables-named-like-old-locals() {
     local ansiBuff ansiChar ansiReport ansiTarget name
 
     for name in ansiBuff ansiChar ansiReport ansiTarget; do
-        ansi::report 6n "${e}[" R "$name" <<< "${e}[1;2R" || return 1
+        withAnswer "${e}[1;2R" ansi::report 6n "${e}[" R "$name" || return 1
     done
 
     [[ "$ansiBuff/$ansiChar/$ansiReport/$ansiTarget" == "1;2/1;2/1;2/1;2" ]]
@@ -64,22 +75,79 @@ unittest::case::report-rejects-the-names-of-its-locals() {
     local result
 
     result=0
-    ansi::report 6n "${e}[" R ansiReport_answer <<< "${e}[1;2R" || result=$?
+    withAnswer "${e}[1;2R" ansi::report 6n "${e}[" R ansiReport_answer || result=$?
     [[ "$result" == 1 ]]
 }
 
 unittest::case::report-with-the-suffix-inside-the-answer() {
     local title
 
-    ansi::report 21t "${e}]l" "$e\\" title <<< "${e}]la\\b${e}c\\$e\\" || return 1
+    withAnswer "${e}]la\\b${e}c\\$e\\${e}[0n" ansi::report 21t "${e}]l" "$e\\" title || return 1
     [[ "$title" == "a\\b${e}c\\" ]]
 }
 
 unittest::case::report-with-a-multi-character-suffix() {
     local title
 
-    ansi::report 21t "${e}]l" "$e\\" title <<< "${e}]lMy Title$e\\" || return 1
+    withAnswer "${e}]lMy Title$e\\${e}[0n" ansi::report 21t "${e}]l" "$e\\" title || return 1
     [[ "$title" == "My Title" ]]
+}
+
+# OSC answers end with ST or BEL. The answer to CSI 5n, sent after the
+# query, ends the reading.
+unittest::case::report-accepts-an-answer-ending-with-BEL() {
+    local title
+
+    withAnswer "${e}]lMy Title"$'\a'"${e}[0n" ansi::report 21t "${e}]l" "$e\\" title || return 1
+    [[ "$title" == "My Title" ]] || return 1
+    expectOutput $'Title\n' withAnswer "${e}]lTitle"$'\a'"${e}[0n" ansi::reportTitle || return 1
+    expectOutput $'Icon\n' withAnswer "${e}]LIcon"$'\a'"${e}[0n" ansi::reportIcon
+}
+
+unittest::case::report-title-with-n-in-it() {
+    expectOutput $'nn [0n\n' withAnswer "${e}]lnn [0n$e\\${e}[0n" ansi::reportTitle
+}
+
+# A terminal that ignores the query only answers CSI 5n.
+unittest::case::report-fails-when-only-the-status-is-answered() {
+    local result
+
+    result=0
+    ANSI_REPORT=unchanged
+    withAnswer "${e}[0n" ansi::reportTitle > /dev/null || result=$?
+    [[ "$result" == 1 && "$ANSI_REPORT" == unchanged ]]
+}
+
+unittest::case::report-fails-on-an-OSC-answer-without-ST-or-BEL() {
+    local result
+
+    result=0
+    withAnswer "${e}]lTitle${e}[0n" ansi::reportTitle > /dev/null || result=$?
+    [[ "$result" == 1 ]]
+}
+
+# The answer comes from the terminal, never from stdin.
+unittest::case::report-does-not-read-stdin() {
+    local output
+
+    output=$(
+        {
+            withAnswer "${e}[1;2R" ansi::reportPosition || exit 1
+            read -r line
+            printf 'left: %s' "$line"
+        } <<< "${e}[9;9R"
+    ) || return 1
+    [[ "$output" == $'1,2\n'"left: ${e}[9;9R" ]]
+}
+
+# Without a terminal to open, reports fail at once and print nothing.
+unittest::case::report-fails-at-once-without-a-terminal() {
+    local output result TIMEFORMAT
+
+    TIMEFORMAT=%R
+    result=0
+    output=$( { time ANSI_TTY="$testDir/no-such-folder/tty" ansi::reportPosition; } 2>&1 ) || result=$?
+    [[ "$result" == 1 && "$output" == 0.[0-4]* && "$output" != *[!0-9.]* ]]
 }
 
 unittest::case::report-rejects-bad-variable-names() {
@@ -89,7 +157,7 @@ unittest::case::report-rejects-bad-variable-names() {
     # shellcheck disable=SC2016
     for name in "" 1abc a-b "a b" 'x[$(touch "$testDir/ran")]'; do
         result=0
-        ansi::report 6n "${e}[" R "$name" <<< "${e}[1;1R" || result=$?
+        withAnswer "${e}[1;1R" ansi::report 6n "${e}[" R "$name" || result=$?
         [[ "$result" == 1 ]] || return 1
     done
 
@@ -101,7 +169,7 @@ unittest::case::report-fails-on-the-wrong-prefix() {
 
     result=0
     ANSI_REPORT=unchanged
-    ansi::report 6n "${e}[" R <<< "xx12;34R" || result=$?
+    withAnswer "xx12;34R" ansi::report 6n "${e}[" R || result=$?
     [[ "$result" == 1 && "$ANSI_REPORT" == unchanged ]]
 }
 
@@ -109,7 +177,7 @@ unittest::case::report-fails-without-an-answer() {
     local result
 
     result=0
-    ansi::report 6n "${e}[" R < /dev/null || result=$?
+    ANSI_TTY=/dev/null ansi::report 6n "${e}[" R || result=$?
     [[ "$result" == 1 ]]
 }
 
@@ -118,24 +186,24 @@ unittest::case::report-fails-on-a-cut-off-answer() {
     local result
 
     result=0
-    ansi::report 6n "${e}[" R < <(printf '%s' "${e}[12;3") || result=$?
+    withAnswer "${e}[12;3" ansi::report 6n "${e}[" R || result=$?
     [[ "$result" == 1 ]]
 }
 
 unittest::case::report-functions() {
-    expectOutput $'12,34\n' ansi::reportPosition <<< "${e}[12;34R" || return 1
-    expectOutput $'40,120\n' ansi::reportWindowChars <<< "${e}[8;40;120t" || return 1
-    expectOutput $'50,200\n' ansi::reportScreenChars <<< "${e}[9;50;200t" || return 1
-    expectOutput $'600,800\n' ansi::reportWindowPixels <<< "${e}[4;600;800t" || return 1
-    expectOutput $'10,20\n' ansi::reportWindowPosition <<< "${e}[3;10;20t" || return 1
-    expectOutput $'Title\n' ansi::reportTitle <<< "${e}]lTitle$e\\" || return 1
-    expectOutput $'Icon\n' ansi::reportIcon <<< "${e}]LIcon$e\\"
+    expectOutput $'12,34\n' withAnswer "${e}[12;34R" ansi::reportPosition || return 1
+    expectOutput $'40,120\n' withAnswer "${e}[8;40;120t" ansi::reportWindowChars || return 1
+    expectOutput $'50,200\n' withAnswer "${e}[9;50;200t" ansi::reportScreenChars || return 1
+    expectOutput $'600,800\n' withAnswer "${e}[4;600;800t" ansi::reportWindowPixels || return 1
+    expectOutput $'10,20\n' withAnswer "${e}[3;10;20t" ansi::reportWindowPosition || return 1
+    expectOutput $'Title\n' withAnswer "${e}]lTitle$e\\${e}[0n" ansi::reportTitle || return 1
+    expectOutput $'Icon\n' withAnswer "${e}]LIcon$e\\${e}[0n" ansi::reportIcon
 }
 
 unittest::case::report-window-state() {
-    expectOutput $'open\n' ansi::reportWindowState <<< "${e}[1t" || return 1
-    expectOutput $'iconified\n' ansi::reportWindowState <<< "${e}[2t" || return 1
-    expectOutput $'unknown (7)\n' ansi::reportWindowState <<< "${e}[7t"
+    expectOutput $'open\n' withAnswer "${e}[1t" ansi::reportWindowState || return 1
+    expectOutput $'iconified\n' withAnswer "${e}[2t" ansi::reportWindowState || return 1
+    expectOutput $'unknown (7)\n' withAnswer "${e}[7t" ansi::reportWindowState
 }
 
 unittest::case::isAnsiSupported-forced() {
@@ -223,5 +291,25 @@ unittest::case::isAnsiSupported-terminal-does-not-answer() {
     hash -r
     result=0
     ansi::isAnsiSupported < /dev/null || result=$?
+    [[ "$result" == 1 ]]
+}
+
+unittest::case::isColorSupported() {
+    local result
+
+    ANSI_FORCE_SUPPORT=1
+    NO_COLOR=""
+    ansi::isColorSupported || return 1
+    NO_COLOR=1
+    result=0
+    ansi::isColorSupported || result=$?
+    unset NO_COLOR
+    [[ "$result" == 1 ]] || return 1
+    unset ANSI_FORCE_SUPPORT
+    makeFakeTput "$testDir/bin" 2 || return 1
+    PATH="$testDir/bin"
+    hash -r
+    result=0
+    ansi::isColorSupported < /dev/null || result=$?
     [[ "$result" == 1 ]]
 }

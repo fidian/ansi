@@ -179,14 +179,16 @@ unittest::case::color-table-and-codes() {
 unittest::case::report-position() {
     local output
 
-    output=$(ansi --report-position <<< "${e}[12;34R") || return 1
+    printf '%s' "${e}[12;34R" > "$testDir/tty" || return 1
+    output=$(ANSI_TTY=$testDir/tty ansi --report-position) || return 1
     [[ "$output" == "12,34" ]]
 }
 
 unittest::case::report-window-state() {
     local output
 
-    output=$(ansi --report-window-state <<< "${e}[2t") || return 1
+    printf '%s' "${e}[2t" > "$testDir/tty" || return 1
+    output=$(ANSI_TTY=$testDir/tty ansi --report-window-state) || return 1
     [[ "$output" == "iconified" ]]
 }
 
@@ -194,7 +196,7 @@ unittest::case::report-without-an-answer-fails() {
     local result
 
     result=0
-    ansi --report-position < /dev/null > /dev/null || result=$?
+    ANSI_TTY=/dev/null ansi --report-position > /dev/null || result=$?
     [[ "$result" == 1 ]]
 }
 
@@ -228,4 +230,43 @@ unittest::case::supported-terminal-from-tput() {
     PATH="$testDir/bin:$PATH"
     hash -r
     expectOutput "${e}[31mx${e}[39m" ansi -n --red x
+}
+
+unittest::case::underline-options() {
+    expectOutput "${e}[4:3m${e}[58;5;196mx${e}[24;59m" ansi -n --underline-style=curly --underline-color=196 x || return 1
+    expectOutput "${e}[58;2;1;2;3mx${e}[59m" ansi -n --underline-rgb=1,2,3 x || return 1
+    expectOutput "${e}[59mx" ansi -n --reset-underline-color x || return 1
+    expectOutput "${e}[4:0mx${e}[24m" ansi -n --underline-style=none x || return 1
+    expectOutput "--underline-style=wavy x" ansi -n --underline-style=wavy x
+}
+
+unittest::case::screen-and-tab-stop-options() {
+    expectOutput "${e}[?1049hx" ansi -n --alternate-screen x || return 1
+    expectOutput "${e}[?1049lx" ansi -n --normal-screen x || return 1
+    expectOutput "${e}H${e}[0g${e}[3gx" ansi -n --tab-set --tab-clear --tab-clear-all x
+}
+
+unittest::case::NO_COLOR() {
+    export NO_COLOR=1
+    expectOutput $'text\n' ansi --red --bg-blue --color=3 --rgb=1,2,3 --underline-color=4 text || return 1
+    expectOutput "${e}[1m${e}[4:3mtext${e}[22;24m" ansi -n --bold --red --underline-style=curly --underline-rgb=1,2,3 text || return 1
+    expectOutput $'Colors are turned off because NO_COLOR is set.\n' ansi --color-table || return 1
+    expectOutput $'Colors are turned off because NO_COLOR is set.\n' ansi --color-codes || return 1
+    unset NO_COLOR
+}
+
+unittest::case::empty-NO_COLOR-keeps-colors() {
+    export NO_COLOR=""
+    expectOutput "${e}[31mx${e}[39m" ansi -n --red x || return 1
+    unset NO_COLOR
+}
+
+unittest::case::help-lists-the-new-options() {
+    local help option
+
+    help=$(ansi --help) || return 1
+
+    for option in --alternate-screen --normal-screen --tab-set --tab-clear --tab-clear-all --underline-style= --underline-color= --underline-rgb= --reset-underline-color NO_COLOR /dev/tty; do
+        [[ "$help" == *"$option"* ]] || return 1
+    done
 }

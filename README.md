@@ -10,7 +10,9 @@ Add colors, move the cursor and manipulate the screen with ANSI escape codes, fr
 Or load the functions into your script:
 
     . ansi
-    echo "This is $(ansi::red)red$(ansi::resetForeground) text"
+    ansi::get red ansi::red                  # Like red=$(ansi::red), without a subshell
+    ansi::get reset ansi::resetForeground
+    echo "This is ${red}red${reset} text"
 
 ![](images/headline.png)
 
@@ -51,7 +53,7 @@ The old short link, `curl -OL git.io/ansi`, still points at the same file.
 **[bpm].** Install the command for your user with `bpm install ansi` (it goes in `~/.bpm/.bin/`). To use the library in a bpm project, add the dependency to your `bpm.ini` file and run `bpm install`:
 
     [dependencies]
-    ansi=^4.0.0
+    ansi=^4.2.0
 
 Then load it in your scripts:
 
@@ -71,6 +73,7 @@ Requirements
 
 * Bash 3.2 or newer.
 * Your terminal decides which codes work. `ansi` checks for support with `tput colors` and falls back to asking the terminal when stdin is a terminal. Set `ANSI_FORCE_SUPPORT` to any non-empty value to always write the codes, for example when another program interprets them later.
+* [NO_COLOR]: when `NO_COLOR` is set and not empty, colors (foreground, background, 256 and RGB colors, underline colors) and the codes that only reset them (`--reset-foreground`, `--reset-background`, `--reset-underline-color` and the automatic resets) are not written, by the command or the functions. Everything else, such as bold, underline styles and cursor movement, still is. `--reset-color` (SGR 0) is still written because it also resets attributes. `--color-table` and `--color-codes` say colors are off. `NO_COLOR` wins over `ANSI_FORCE_SUPPORT`.
 * bpm 2.x when installed with bpm (`bpm=>=2.0.0 <3.0.0` in `bpm.ini`). bpm 1.x installs ansi 3.0.1. Download and bpkg installs do not need bpm.
 
 
@@ -84,6 +87,8 @@ Files
 
 Upgrading
 =========
+
+From 4.1.0 to 4.2.0 nothing needs to change, except: with `NO_COLOR` set, colors are no longer written; reports talk to `/dev/tty` instead of stdin and stderr. New: `ansi::get`, `ansi::isColorSupported`, underline colors and styles, the alternate screen and tab stops.
 
 From 4.0.0 to 4.1.0 nothing needs to change. New: `--hyperlink=URL`, `--cursor-shape[=N]`, `ansi::hyperlink` and `ansi::cursorShape`. See the [changelog](CHANGELOG.md) for the fixes.
 
@@ -143,6 +148,8 @@ The short version of these options comes from the command they are implementing.
 * `--scroll-down[=N]`, `--sd[=N]`
 * `--erase-chars[=N]`, `--erase-char[=N]`, `--ech[=N]`
 * `--repeat[=N]`, `--rep[=N]` - Repeat preceding character N times.
+* `--alternate-screen` - Switch to the alternate screen, which full-screen programs use so the scrollback is left alone. Not undone at the end.
+* `--normal-screen` - Switch back to the normal screen and its contents.
 
 
 ### Cursor
@@ -159,6 +166,9 @@ The short version of these options comes from the command they are implementing.
 * `--position[=[ROW],[COL]]`, `--cup[=[ROW],[COL]]`
 * `--tab-forward[=N]`, `--cht[=N]` - Move forward N tab stops.
 * `--tab-backward[=N]`, `--cbt[=N]` - Move backward N tab stops.
+* `--tab-set` - Set a tab stop at the cursor's column.
+* `--tab-clear` - Clear the tab stop at the cursor's column.
+* `--tab-clear-all` - Clear all tab stops.
 * `--column-relative[=N]`, `--hpr[=N]`
 * `--line[=N]`, `--vpa[=N]`
 * `--line-relative[=N]`, `--vpr[=N]`
@@ -175,7 +185,7 @@ All of these are reset at the end unless `--no-restore` is used. The codes are g
 
 * `--bold` and `--faint` can be reset with `--normal`
 * `--italic` and `--fraktur` can be reset with `--plain`
-* `--underline` and `--double-underline` are reset with `--no-underline`
+* `--underline`, `--double-underline` and `--underline-style=STYLE` are reset with `--no-underline`. `STYLE` is `none`, `single`, `double`, `curly`, `dotted` or `dashed`.
 * `--blink` and `--rapid-blink` are reset with `--no-blink`
 * `--inverse` is removed with `--no-inverse`
 * `--invisible` is changed back with `--visible`
@@ -184,6 +194,9 @@ All of these are reset at the end unless `--no-restore` is used. The codes are g
 * `--overline` is removed with `--no-overline`
 * `--ideogram-right`, `--ideogram-right-double`, `--ideogram-left`, `--ideogram-left-double`, and `--ideogram-stress` are all removed with `--reset-ideogram`
 * `--font=NUM` sets the font. `NUM` must be a single digit from 0 through 9. Font 0 is the default font.
+* `--underline-color=CODE` (one of 256 codes) and `--underline-rgb=R,G,B` set the underline's color, reset with `--reset-underline-color`.
+
+Underline styles and colors work in kitty, WezTerm, iTerm2, VTE terminals (GNOME Terminal and others), Konsole, foot, Windows Terminal and mintty. xterm and macOS Terminal ignore them.
 
 
 ### Text (Foreground)
@@ -225,13 +238,14 @@ These options force a reset of colors. This is useful if you used `--no-restore`
 * `--reset-attrib` - Reset all attributes
 * `--reset-foreground` - Reset the foreground to default
 * `--reset-background` - Reset the background to default
+* `--reset-underline-color` - Reset the underline color to default
 * `--reset-color` - Reset all color-related settings
 * `--reset-font` - Reset the font to the primary font
 
 
 ### Reporting
 
-These send a query to the terminal, which answers as though someone typed something very fast. `ansi` reads the answer from stdin, so stdin must be the terminal: this won't work if you pipe in a file or replace stdin in another way. The result is written to stdout, so `ansi --report-position | cut -d , -f 1` works. If the terminal does not answer within 1 second, the command fails.
+These send a query to the terminal, which answers as though someone typed something very fast. The query and the answer go through `/dev/tty`, so they work with stdin, stdout and stderr redirected. The result is written to stdout, so `ansi --report-position | cut -d , -f 1` works. Without a terminal (for example under cron or `setsid`) the command fails at once; if the terminal does not answer within 1 second, it fails too. The title and icon answers may end with ST or BEL.
 
 * `--report-position` - ROW,COL
 * `--report-window-state` - "open" or "iconified"
@@ -294,6 +308,7 @@ The variables `ANSI_ESC`, `ANSI_CSI` (ESC `[`), `ANSI_OSC` (ESC `]`) and `ANSI_S
 * `ansi::scrollDown` - Takes an optional argument for the number of lines.
 * `ansi::eraseChars` - Takes an optional argument for the number of characters.
 * `ansi::repeat` - Takes an optional argument for the number of times to repeat the preceding character.
+* `ansi::alternateScreen`, `ansi::normalScreen` - Switch to the alternate screen and back.
 
 
 ### Cursor
@@ -316,6 +331,7 @@ The variables `ANSI_ESC`, `ANSI_CSI` (ESC `[`), `ANSI_OSC` (ESC `]`) and `ANSI_S
 * `ansi::hideCursor` - Makes the cursor invisible.
 * `ansi::showCursor` - Restores the normal cursor to the screen.
 * `ansi::cursorShape` - Sets the cursor shape. Takes an optional argument: the number listed for `--cursor-shape`.
+* `ansi::tabSet`, `ansi::tabClear`, `ansi::tabClearAll` - Set the tab stop at the cursor, clear it, or clear all tab stops.
 
 
 ### Text (Attributes)
@@ -324,7 +340,7 @@ Grouped by the function that turns them off:
 
 * `ansi::bold` and `ansi::faint` can be reset with `ansi::normal`
 * `ansi::italic` and `ansi::fraktur` can be reset with `ansi::plain`
-* `ansi::underline` and `ansi::doubleUnderline` are reset with `ansi::noUnderline`
+* `ansi::underline`, `ansi::doubleUnderline` and `ansi::underlineStyle STYLE` are reset with `ansi::noUnderline`. `STYLE` is `none`, `single`, `double`, `curly`, `dotted` or `dashed`; anything else returns 1.
 * `ansi::blink` and `ansi::rapidBlink` are reset with `ansi::noBlink`
 * `ansi::inverse` is removed with `ansi::noInverse`
 * `ansi::invisible` is changed back with `ansi::visible`
@@ -333,6 +349,7 @@ Grouped by the function that turns them off:
 * `ansi::overline` is removed with `ansi::noOverline`
 * `ansi::ideogramRight`, `ansi::ideogramRightDouble`, `ansi::ideogramLeft`, `ansi::ideogramLeftDouble`, and `ansi::ideogramStress` are all removed with `ansi::resetIdeogram`
 * `ansi::font` sets the font. It takes an optional argument that must be a single digit from 0 through 9. Font 0 is the default font.
+* `ansi::underlineColor CODE` and `ansi::underlineRgb R G B` set the underline color; `ansi::resetUnderlineColor` resets it. See the terminal support above.
 
 
 ### Text (Foreground)
@@ -372,15 +389,16 @@ Reset with `ansi::resetBackground`. To preview the colors, use `ansi::colorTable
 * `ansi::resetAttributes` - Reset all attributes
 * `ansi::resetForeground` - Reset the foreground to default
 * `ansi::resetBackground` - Reset the background to default
+* `ansi::resetUnderlineColor` - Reset the underline color to default
 * `ansi::resetColor` - Reset all color-related settings
 * `ansi::resetFont` - Reset the font to the primary font
 
 
 ### Reporting
 
-These send a query to the terminal and read its answer from stdin, which must be the terminal. They fail (return 1) when the terminal does not answer within 1 second.
+These write a query to the terminal and read its answer, both through `/dev/tty` (or the file in `ANSI_TTY`), so stdin, stdout and stderr may be redirected. They fail (return 1) at once without a terminal, and when the terminal does not answer within 1 second.
 
-* `ansi::report QUERY PREFIX SUFFIX [VARIABLE]` - Helper to query the terminal. Sends `QUERY` after `ANSI_CSI` (Bash's `read` writes it to stderr, and only when stdin is a terminal), reads an answer that starts with `PREFIX` and ends with `SUFFIX`, and stores what is between them in `VARIABLE`. Without `VARIABLE` the answer goes into `ANSI_REPORT`. `VARIABLE` must be a plain variable name (`[a-zA-Z_][a-zA-Z0-9_]*`) that does not start with `ansiReport_` (the function's own locals); anything else returns 1 without querying the terminal. Returns 1 when the answer does not start with `PREFIX` or does not arrive in time.
+* `ansi::report QUERY PREFIX SUFFIX [VARIABLE]` - Helper to query the terminal. Sends `QUERY` after `ANSI_CSI`, reads an answer that starts with `PREFIX` and ends with `SUFFIX`, and stores what is between them in `VARIABLE`. When `SUFFIX` is `$ANSI_ST`, an answer ending with BEL is accepted too (a status query is sent after `QUERY` to find the end). Without `VARIABLE` the answer goes into `ANSI_REPORT`. `VARIABLE` must be a plain variable name (`[a-zA-Z_][a-zA-Z0-9_]*`) that does not start with `ansiReport_` (the function's own locals); anything else returns 1 without querying the terminal. Returns 1 when the answer does not start with `PREFIX` or does not arrive in time.
 
         if ansi::report 6n "$ANSI_CSI" R position; then
             echo "Row;column: $position"
@@ -402,6 +420,12 @@ The `ansi::report*` functions write their result to stdout and also leave the ra
 
 * `ansi` - Acts identically to the `ansi` command, without starting a new process.
 * `ansi::isAnsiSupported` - Returns true (0) when ANSI is supported: when `ANSI_FORCE_SUPPORT` is set, when `tput colors` reports 8 or more colors, or, without `tput` and when stdin is a terminal, when the terminal answers a device attributes query.
+* `ansi::isColorSupported` - Returns true (0) when `ansi::isAnsiSupported` does and `NO_COLOR` is unset or empty.
+* `ansi::get VARIABLE FUNCTION [ARGUMENTS...]` - Runs `FUNCTION`, which must be an `ansi::*` function, and stores what it writes in `VARIABLE` instead of writing it. This is `VARIABLE=$(FUNCTION ARGUMENTS)` without starting a subshell, except that trailing newlines are kept. Calls can be nested. Returns `FUNCTION`'s status, or 1 without running anything when `FUNCTION` is not an `ansi::*` function or `VARIABLE` is not a plain variable name (`[a-zA-Z_][a-zA-Z0-9_]*`) or looks like the functions' own locals (`ansi`, a capital letter, then `_` somewhere, such as `ansiGet_target`).
+
+        ansi::get bold ansi::bold
+        ansi::get normal ansi::normal
+        echo "Some ${bold}bold${normal} text"
 * `ansi::colorTable` - Show a table of the standard colors and text attributes.
 * `ansi::colorCodes` - Show all of the 256 color codes.
 * `ansi::icon` - Set the icon. Takes an optional argument of the icon to set.
@@ -415,6 +439,7 @@ The `ansi::report*` functions write their result to stdout and also leave the ra
 * `ansi::reset` - Reset all colors, clear the screen, show the cursor, restore the primary font and move to 1,1.
 * `ansi::showHelp` - Shows the help for the `ansi` command.
 * `ansi::colorCodePatch` and `ansi::colorTableLine` - Helpers for the tables. Internal use only.
+* `ansi::output` and `ansi::outputColor` - Write a code (to stdout or, inside `ansi::get`, to its variable). Internal use only.
 
 When setting the icon and the title, make sure to quote the value correctly so spaces are sent within the argument.
 
@@ -444,4 +469,5 @@ This project is licensed under the MIT license with two additional clauses: the 
 [bpkg]: https://github.com/bpkg/bpkg
 [bpm]: https://github.com/bpm-rocks/bpm
 [sourced]: https://github.com/bpm-rocks/sourced
+[NO_COLOR]: https://no-color.org
 [OSC 8]: https://gist.github.com/egmontkob/eb114294efbcd5adb1944c9f3cb5feda

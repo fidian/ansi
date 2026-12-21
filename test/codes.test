@@ -153,3 +153,63 @@ unittest::case::color-table-and-codes() {
     output=$(ansi::colorCodes) || return 1
     [[ "$output" == *"Grays:"* && "$output" == *"${e}[48;5;255m 255 ${e}[49m"* ]]
 }
+
+unittest::case::underline-color-and-style() {
+    expectOutput "${e}[58;5;202m" ansi::underlineColor 202 || return 1
+    expectOutput "${e}[58;2;1;2;3m" ansi::underlineRgb 1 2 3 || return 1
+    expectOutput "${e}[59m" ansi::resetUnderlineColor || return 1
+    expectOutput "${e}[4:0m" ansi::underlineStyle none || return 1
+    expectOutput "${e}[4:1m" ansi::underlineStyle single || return 1
+    expectOutput "${e}[4:2m" ansi::underlineStyle double || return 1
+    expectOutput "${e}[4:3m" ansi::underlineStyle curly || return 1
+    expectOutput "${e}[4:4m" ansi::underlineStyle dotted || return 1
+    expectOutput "${e}[4:5m" ansi::underlineStyle dashed
+}
+
+unittest::case::underline-style-rejects-unknown-names() {
+    local name output result
+
+    for name in "" wavy SINGLE; do
+        result=0
+        output=$(ansi::underlineStyle "$name") || result=$?
+        [[ "$result" == 1 && -z "$output" ]] || return 1
+    done
+}
+
+unittest::case::screens-and-tab-stops() {
+    expectOutput "${e}[?1049h" ansi::alternateScreen || return 1
+    expectOutput "${e}[?1049l" ansi::normalScreen || return 1
+    expectOutput "${e}H" ansi::tabSet || return 1
+    expectOutput "${e}[0g" ansi::tabClear || return 1
+    expectOutput "${e}[3g" ansi::tabClearAll
+}
+
+# NO_COLOR (https://no-color.org): colors and color resets are not written,
+# everything else is.
+unittest::case::NO_COLOR-drops-colors() {
+    local fn
+
+    NO_COLOR=1
+
+    for fn in ansi::black ansi::redIntense ansi::bgBlue ansi::bgWhiteIntense ansi::resetForeground ansi::resetBackground ansi::resetUnderlineColor; do
+        expectOutput "" "$fn" || return 1
+    done
+
+    expectOutput "" ansi::color 202 || return 1
+    expectOutput "" ansi::bgColor 17 || return 1
+    expectOutput "" ansi::rgb 1 2 3 || return 1
+    expectOutput "" ansi::bgRgb 1 2 3 || return 1
+    expectOutput "" ansi::underlineColor 4 || return 1
+    expectOutput "" ansi::underlineRgb 1 2 3 || return 1
+    expectOutput "${e}[1m" ansi::bold || return 1
+    expectOutput "${e}[4:3m" ansi::underlineStyle curly || return 1
+    expectOutput "${e}[0m" ansi::resetColor || return 1
+    expectOutput "${e}[3B" ansi::down 3 || return 1
+    unset NO_COLOR
+}
+
+unittest::case::empty-NO_COLOR-keeps-colors() {
+    NO_COLOR=""
+    expectOutput "${e}[31m" ansi::red || return 1
+    unset NO_COLOR
+}
